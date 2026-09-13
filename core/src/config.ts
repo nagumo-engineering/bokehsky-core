@@ -1,0 +1,194 @@
+/**
+ * Tunable physical-judgment parameters for the Bokeh motion sensor.
+ * Presets share one shape so callers can swap modes without branching.
+ */
+export type BokehPresetId = 'distill' | 'balanced' | 'silent_reader'
+
+export type BokehMotionParams = {
+  /** Center dwell before `deep_read` fires (Stage 0/1 only). */
+  deepReadMs: number
+  /** Hold flick candidates before committing to DB. */
+  pendingFlickMs: number
+  /** Still time after upward re-entry before `double_take`. */
+  doubleTakeMs: number
+  /** |v| above this is treated as inertial pass-through. */
+  inertiaVelocityPxMs: number
+  /** scrollY below this locks scoring (PTR / bounce). */
+  bounceLockY: number
+  /** |v| at or below this counts as "still" for double-take. */
+  stillVelocityPxMs: number
+  /** Max dwell to qualify as a flick when velocity is high enough. */
+  maxDwellMs: number
+  /** Min |v| (with short dwell) to enqueue a flick candidate. */
+  minVelocityPxMs: number
+  /**
+   * When true (distill), inertial exits still enqueue flick candidates.
+   * When false (balanced / silent_reader), inertia is noise-cancelled.
+   */
+  passThroughDecay: boolean
+}
+
+export type BokehUiPrefs = {
+  /** Soft stage badge on post cards. */
+  showFocusIndicator: boolean
+  /**
+   * DEV-only numeric overlay with ±30 controls. Ignored outside development.
+   */
+  showDebugHud: boolean
+}
+
+export type BokehConfig = BokehMotionParams &
+  BokehUiPrefs & {
+    preset: BokehPresetId
+  }
+
+export type BokehConfigStored = {
+  preset: BokehPresetId
+  /**
+   * Optional per-key overrides applied on top of the active preset.
+   * Unknown keys are ignored at load time.
+   */
+  overrides?: Partial<BokehMotionParams>
+  showFocusIndicator?: boolean
+  showDebugHud?: boolean
+}
+
+const BALANCED_PARAMS: BokehMotionParams = {
+  deepReadMs: 3000,
+  pendingFlickMs: 2500,
+  doubleTakeMs: 1500,
+  inertiaVelocityPxMs: 4.0,
+  bounceLockY: 50,
+  stillVelocityPxMs: 0.35,
+  maxDwellMs: 350,
+  minVelocityPxMs: 1.8,
+  passThroughDecay: false,
+}
+
+/**
+ * Built-in presets. `balanced` matches the shipped 5-signal defaults.
+ */
+export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
+  distill: {
+    ...BALANCED_PARAMS,
+    passThroughDecay: true,
+    maxDwellMs: 400,
+    minVelocityPxMs: 1.5,
+  },
+  balanced: BALANCED_PARAMS,
+  silent_reader: {
+    ...BALANCED_PARAMS,
+    // ROM-oriented: easier dwell recovery, harder accidental flicks.
+    deepReadMs: 2000,
+    pendingFlickMs: 3500,
+    doubleTakeMs: 1000,
+    inertiaVelocityPxMs: 5.0,
+    stillVelocityPxMs: 0.25,
+    maxDwellMs: 500,
+    minVelocityPxMs: 2.4,
+    passThroughDecay: false,
+  },
+}
+
+export const DEFAULT_BOKEH_PRESET: BokehPresetId = 'balanced'
+
+export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
+  showFocusIndicator: true,
+  showDebugHud: false,
+}
+
+export const DEFAULT_BOKEH_CONFIG: BokehConfig = {
+  preset: DEFAULT_BOKEH_PRESET,
+  ...BOKEH_PRESETS[DEFAULT_BOKEH_PRESET],
+  ...DEFAULT_BOKEH_UI,
+}
+
+const MOTION_PARAM_KEYS = [
+  'deepReadMs',
+  'pendingFlickMs',
+  'doubleTakeMs',
+  'inertiaVelocityPxMs',
+  'bounceLockY',
+  'stillVelocityPxMs',
+  'maxDwellMs',
+  'minVelocityPxMs',
+  'passThroughDecay',
+] as const satisfies ReadonlyArray<keyof BokehMotionParams>
+
+export function isBokehPresetId(value: unknown): value is BokehPresetId {
+  return (
+    value === 'distill' || value === 'balanced' || value === 'silent_reader'
+  )
+}
+
+function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
+  return {
+    showFocusIndicator:
+      typeof stored?.showFocusIndicator === 'boolean'
+        ? stored.showFocusIndicator
+        : DEFAULT_BOKEH_UI.showFocusIndicator,
+    showDebugHud:
+      typeof stored?.showDebugHud === 'boolean'
+        ? stored.showDebugHud
+        : DEFAULT_BOKEH_UI.showDebugHud,
+  }
+}
+
+/**
+ * Merge a preset with optional overrides into a concrete runtime config.
+ */
+export function resolveBokehConfig(
+  stored?: BokehConfigStored | null,
+): BokehConfig {
+  const preset = isBokehPresetId(stored?.preset)
+    ? stored.preset
+    : DEFAULT_BOKEH_PRESET
+  const base = BOKEH_PRESETS[preset]
+  const overrides = sanitizeOverrides(stored?.overrides)
+  return {
+    preset,
+    ...base,
+    ...overrides,
+    ...resolveUiPrefs(stored),
+  }
+}
+
+export function sanitizeOverrides(
+  overrides?: Partial<BokehMotionParams> | null,
+): Partial<BokehMotionParams> {
+  if (!overrides || typeof overrides !== 'object') return {}
+  const next: Partial<BokehMotionParams> = {}
+  for (const key of MOTION_PARAM_KEYS) {
+    const value = overrides[key]
+    if (value === undefined) continue
+    if (key === 'passThroughDecay') {
+      if (typeof value === 'boolean') next.passThroughDecay = value
+      continue
+    }
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      next[key] = value
+    }
+  }
+  return next
+}
+
+export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
+  const base = BOKEH_PRESETS[config.preset]
+  const overrides: Partial<BokehMotionParams> = {}
+  for (const key of MOTION_PARAM_KEYS) {
+    if (config[key] !== base[key]) {
+      ;(overrides as Record<string, unknown>)[key] = config[key]
+    }
+  }
+  const stored: BokehConfigStored = {preset: config.preset}
+  if (Object.keys(overrides).length > 0) {
+    stored.overrides = overrides
+  }
+  if (config.showFocusIndicator !== DEFAULT_BOKEH_UI.showFocusIndicator) {
+    stored.showFocusIndicator = config.showFocusIndicator
+  }
+  if (config.showDebugHud !== DEFAULT_BOKEH_UI.showDebugHud) {
+    stored.showDebugHud = config.showDebugHud
+  }
+  return stored
+}

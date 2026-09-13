@@ -1,0 +1,414 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import {
+  clearAllDebugDeltas,
+  clearDebugDelta,
+  DEFAULT_BOKEH_CONFIG,
+  getTargetPenaltyScore,
+  patchDebugDelta,
+  PENALTY_WEIGHT,
+  penaltyToStage,
+  replacePenalties,
+  replaceSanctuary,
+  setPenaltyViewerDid,
+  setPulseUris,
+  STAGE_PENALTY_FLOOR,
+  type BokehConfig,
+  type BokehMotionParams,
+  type BokehPresetId,
+  type BokehStage,
+  type BokehUiPrefs,
+  type PositiveReason,
+  type SignalTarget,
+} from '@bokehsky/core'
+
+import type {
+  BokehConfigApi,
+  BokehHapticStrength,
+  BokehLogger,
+  BokehPersistence,
+  NegativeSignalReason,
+} from './types'
+
+const DECAY_INTERVAL_MS = 30 * 60 * 1000
+const PULSE_MS = 700
+
+type HeavyPenaltyReason = 'mute' | 'block'
+
+export type BokehContextValue = {
+  ready: boolean
+  viewerDid?: string
+  config: BokehConfig
+  setPreset: (preset: BokehPresetId) => Promise<void>
+  setConfigOverrides: (overrides: Partial<BokehMotionParams>) => Promise<void>
+  setUiPrefs: (prefs: Partial<BokehUiPrefs>) => Promise<void>
+  resetConfig: () => Promise<void>
+  resetPenalties: () => Promise<void>
+  penaltyFor: (target: SignalTarget) => number
+  applyNegative: (
+    target: SignalTarget,
+    reason: NegativeSignalReason,
+  ) => Promise<boolean>
+  applyPositive: (did: string, reason: PositiveReason) => Promise<void>
+  applyMuteBlock: (did: string, reason: HeavyPenaltyReason) => Promise<void>
+  resetFocus: (target: SignalTarget) => Promise<void>
+  engageFocus: (target: SignalTarget) => Promise<void>
+  nudgeFocusStage: (
+    target: SignalTarget,
+    delta: 1 | -1,
+  ) => Promise<BokehStage | null>
+  debugShift: (did: string, delta: number) => void
+  reload: () => Promise<void>
+}
+
+const BokehContext = createContext<BokehContextValue>({
+  ready: false,
+  config: DEFAULT_BOKEH_CONFIG,
+  setPreset: async () => {},
+  setConfigOverrides: async () => {},
+  setUiPrefs: async () => {},
+  resetConfig: async () => {},
+  resetPenalties: async () => {},
+  penaltyFor: () => 0,
+  applyNegative: async () => false,
+  applyPositive: async () => {},
+  applyMuteBlock: async () => {},
+  resetFocus: async () => {},
+  engageFocus: async () => {},
+  nudgeFocusStage: async () => null,
+  debugShift: () => {},
+  reload: async () => {},
+})
+BokehContext.displayName = 'BokehContext'
+
+export function useBokeh(): BokehContextValue {
+  return useContext(BokehContext)
+}
+
+export type BokehProviderProps = {
+  children: React.ReactNode
+  /** Signed-in viewer DID (injected by host session). */
+  viewerDid?: string
+  configApi: BokehConfigApi
+  persistence: BokehPersistence
+  playHaptic?: (strength?: BokehHapticStrength) => void
+  /**
+   * Optional mutual-follow sanctuary sync. Host supplies appview client wiring.
+   */
+  syncSanctuary?: (viewerDid: string) => Promise<void>
+  logger?: BokehLogger
+}
+
+export function BokehProvider({
+  children,
+  viewerDid,
+  configApi,
+  persistence,
+  playHaptic,
+  syncSanctuary,
+  logger,
+}: BokehProviderProps) {
+  const [ready, setReady] = useState(false)
+  const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pulseUrisRef = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    setPenaltyViewerDid(viewerDid)
+  }, [viewerDid])
+
+  const reload = useCallback(async () => {
+    const [nextPenalties, nextSanctuary] = await Promise.all([
+      persistence.getAllEntityPenalties(),
+      persistence.listSanctuaryDids(),
+    ])
+    replacePenalties(nextPenalties)
+    replaceSanctuary(nextSanctuary)
+  }, [persistence])
+
+  const flashPenalty = useCallback(
+    (postUri: string) => {
+      const next = new Set<string>(pulseUrisRef.current)
+      next.add(postUri)
+      pulseUrisRef.current = next
+      setPulseUris(next)
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+      pulseTimerRef.current = setTimeout(() => {
+        const cleared = new Set<string>(pulseUrisRef.current)
+        cleared.delete(postUri)
+        pulseUrisRef.current = cleared
+        setPulseUris(cleared)
+        pulseTimerRef.current = null
+      }, PULSE_MS)
+      playHaptic?.('Light')
+    },
+    [playHaptic],
+  )
+
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    return configApi.subscribe(next => {
+      setConfig(next)
+    })
+  }, [configApi])
+
+  useEffect(() => {
+    let cancelled = false
+    async function boot() {
+      try {
+        const [nextConfig] = await Promise.all([
+          configApi.load(),
+          persistence.initialize(),
+        ])
+        if (!cancelled) setConfig(nextConfig)
+        await persistence.decayPenalties()
+        await persistence.cleanupOldEntities()
+        if (!cancelled) {
+          await reload()
+          setReady(true)
+        }
+      } catch (e) {
+        logger?.warn('bokeh: failed to initialize', {message: String(e)})
+        if (!cancelled) setReady(true)
+      }
+    }
+    void boot()
+    return () => {
+      cancelled = true
+    }
+  }, [configApi, logger, persistence, reload])
+
+  useEffect(() => {
+    if (!ready) return
+    const id = setInterval(() => {
+      void (async () => {
+        try {
+          await persistence.decayPenalties()
+          await persistence.cleanupOldEntities()
+          await reload()
+        } catch (e) {
+          logger?.debug?.('bokeh: decay failed', {message: String(e)})
+        }
+      })()
+    }, DECAY_INTERVAL_MS)
+    return () => clearInterval(id)
+  }, [ready, reload, persistence, logger])
+
+  useEffect(() => {
+    if (!ready || !viewerDid || !syncSanctuary) return
+    let cancelled = false
+    void (async () => {
+      try {
+        await syncSanctuary(viewerDid)
+        if (!cancelled) await reload()
+      } catch (e) {
+        logger?.debug?.('bokeh: sanctuary sync failed', {message: String(e)})
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [ready, viewerDid, syncSanctuary, reload, logger])
+
+  const penaltyFor = useCallback((target: SignalTarget) => {
+    return getTargetPenaltyScore(target)
+  }, [])
+
+  const debugShift = useCallback((did: string, delta: number) => {
+    patchDebugDelta(did, delta)
+  }, [])
+
+  const applyNegative = useCallback(
+    async (target: SignalTarget, reason: NegativeSignalReason) => {
+      if (!target.authorDid || !target.postUri) return false
+      if (
+        target.isThreadReply &&
+        target.threadRootAuthorDid &&
+        target.authorDid === target.threadRootAuthorDid
+      ) {
+        return false
+      }
+      const applied = await persistence.addPenalty(
+        {
+          authorDid: target.authorDid,
+          repostByDid: target.isThreadReply ? undefined : target.repostByDid,
+          domain: target.isThreadReply ? undefined : target.domain,
+          weight: PENALTY_WEIGHT[reason],
+        },
+        {
+          viewerDid,
+          authorOnly: Boolean(target.isThreadReply),
+        },
+      )
+      if (applied) {
+        flashPenalty(target.postUri)
+        await reload()
+      }
+      return applied
+    },
+    [viewerDid, flashPenalty, reload, persistence],
+  )
+
+  const applyPositive = useCallback(
+    async (did: string, reason: PositiveReason) => {
+      await persistence.applyPositiveSignal(did, reason)
+      await reload()
+    },
+    [reload, persistence],
+  )
+
+  const applyMuteBlock = useCallback(
+    async (did: string, reason: HeavyPenaltyReason) => {
+      await persistence.removeFromSanctuary(did)
+      await persistence.addPenalty(
+        {
+          authorDid: did,
+          weight: PENALTY_WEIGHT[reason],
+        },
+        {viewerDid},
+      )
+      await reload()
+    },
+    [viewerDid, reload, persistence],
+  )
+
+  const resetFocus = useCallback(
+    async (target: SignalTarget) => {
+      if (!target.authorDid) return
+      await persistence.resetPenalty(target.authorDid)
+      if (target.repostByDid) await persistence.resetPenalty(target.repostByDid)
+      if (target.domain) await persistence.resetPenalty(target.domain)
+      await reload()
+    },
+    [reload, persistence],
+  )
+
+  const engageFocus = useCallback(
+    async (target: SignalTarget) => {
+      if (!target.authorDid) return
+      clearDebugDelta(target.authorDid)
+      await resetFocus(target)
+    },
+    [resetFocus],
+  )
+
+  const nudgeFocusStage = useCallback(
+    async (target: SignalTarget, delta: 1 | -1): Promise<BokehStage | null> => {
+      if (!target.authorDid || !target.postUri) return null
+      if (viewerDid && target.authorDid === viewerDid) {
+        return null
+      }
+      if (await persistence.isSanctuary(target.authorDid)) return null
+
+      const currentStage = penaltyToStage(getTargetPenaltyScore(target))
+      const nextStage = Math.max(
+        0,
+        Math.min(3, currentStage + delta),
+      ) as BokehStage
+      if (nextStage === currentStage) return currentStage
+
+      clearDebugDelta(target.authorDid)
+      await persistence.resetPenalty(target.authorDid)
+      if (target.repostByDid) await persistence.resetPenalty(target.repostByDid)
+      if (target.domain) await persistence.resetPenalty(target.domain)
+      const floor = STAGE_PENALTY_FLOOR[nextStage]
+      if (floor > 0) {
+        await persistence.setEntityPenaltyScore(
+          target.authorDid,
+          'did',
+          floor,
+        )
+      }
+      flashPenalty(target.postUri)
+      await reload()
+      return nextStage
+    },
+    [viewerDid, flashPenalty, reload, persistence],
+  )
+
+  const setPreset = useCallback(
+    async (preset: BokehPresetId) => {
+      setConfig(await configApi.setPreset(preset))
+    },
+    [configApi],
+  )
+
+  const setConfigOverrides = useCallback(
+    async (overrides: Partial<BokehMotionParams>) => {
+      setConfig(await configApi.setOverrides(overrides))
+    },
+    [configApi],
+  )
+
+  const setUiPrefs = useCallback(
+    async (prefs: Partial<BokehUiPrefs>) => {
+      setConfig(await configApi.setUiPrefs(prefs))
+    },
+    [configApi],
+  )
+
+  const resetConfig = useCallback(async () => {
+    setConfig(await configApi.reset())
+  }, [configApi])
+
+  const resetPenalties = useCallback(async () => {
+    await persistence.resetAllPenalties()
+    clearAllDebugDeltas()
+    await reload()
+  }, [reload, persistence])
+
+  const value = useMemo<BokehContextValue>(
+    () => ({
+      ready,
+      viewerDid,
+      config,
+      setPreset,
+      setConfigOverrides,
+      setUiPrefs,
+      resetConfig,
+      resetPenalties,
+      penaltyFor,
+      applyNegative,
+      applyPositive,
+      applyMuteBlock,
+      resetFocus,
+      engageFocus,
+      nudgeFocusStage,
+      debugShift,
+      reload,
+    }),
+    [
+      ready,
+      viewerDid,
+      config,
+      setPreset,
+      setConfigOverrides,
+      setUiPrefs,
+      resetConfig,
+      resetPenalties,
+      penaltyFor,
+      applyNegative,
+      applyPositive,
+      applyMuteBlock,
+      resetFocus,
+      engageFocus,
+      nudgeFocusStage,
+      debugShift,
+      reload,
+    ],
+  )
+
+  return <BokehContext.Provider value={value}>{children}</BokehContext.Provider>
+}

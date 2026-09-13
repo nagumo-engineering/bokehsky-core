@@ -1,0 +1,249 @@
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  jest,
+} from '@jest/globals'
+import {act, renderHook} from '@testing-library/react-native'
+
+import {DEFAULT_BOKEH_CONFIG, type SignalTarget} from '@bokehsky/core'
+
+import {
+  useMotionSensor,
+  type MotionSensorApi,
+} from '#/lib/bokeh/motion'
+
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: jest.fn(),
+}))
+
+type FeedItem = {uri: string}
+
+const TARGET: SignalTarget = {
+  postUri: 'at://did:plc:author/app.bsky.feed.post/abc',
+  authorDid: 'did:plc:author',
+}
+
+const ITEM: FeedItem = {uri: TARGET.postUri}
+
+function makeSensor(options?: {
+  getStage?: (target: SignalTarget) => 0 | 1 | 2 | 3
+  params?: typeof DEFAULT_BOKEH_CONFIG
+}) {
+  const onNegativeSignal = jest.fn()
+  const onDeepRead = jest.fn()
+  const onDoubleTake = jest.fn()
+  const {result} = renderHook(() =>
+    useMotionSensor<FeedItem>({
+      getTarget: item => (item.uri === TARGET.postUri ? TARGET : undefined),
+      onNegativeSignal,
+      onDeepRead,
+      onDoubleTake,
+      getStage: options?.getStage ?? (() => 0),
+      params: options?.params ?? DEFAULT_BOKEH_CONFIG,
+      enabled: true,
+    }),
+  )
+  return {
+    api: result.current,
+    onNegativeSignal,
+    onDeepRead,
+    onDoubleTake,
+  }
+}
+
+/** Establish a known velocity within the last 100ms window. */
+function applyVelocity(
+  api: MotionSensorApi<FeedItem>,
+  y: number,
+  velocityPxMs: number,
+  dtMs = 40,
+) {
+  act(() => {
+    api.reportScrollY(y)
+  })
+  act(() => {
+    jest.advanceTimersByTime(dtMs)
+  })
+  act(() => {
+    api.reportScrollY(y + velocityPxMs * dtMs)
+  })
+}
+
+describe('useMotionSensor physical judgment', () => {
+  beforeEach(() => {
+    jest.useFakeTimers()
+  })
+
+  afterEach(() => {
+    jest.useRealTimers()
+    jest.clearAllMocks()
+  })
+
+  it('double-take: pending flick is cancelled and double_take fires after upward re-entry + still', () => {
+    const {api, onNegativeSignal, onDoubleTake} = makeSensor()
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+
+    // Short dwell then leave downward fast enough for flick pending.
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 2.0)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+
+    // Before pending commits (2.5s), scroll back up and re-enter.
+    act(() => {
+      jest.advanceTimersByTime(2000)
+    })
+    applyVelocity(api, 280, -1.0)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+
+    // Settle velocity window + double_take still window.
+    act(() => {
+      jest.advanceTimersByTime(120 + 1500)
+    })
+
+    expect(onDoubleTake).toHaveBeenCalledTimes(1)
+    expect(onDoubleTake).toHaveBeenCalledWith(TARGET)
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+
+    // Pending flick timer would have fired by now if not cancelled.
+    act(() => {
+      jest.advanceTimersByTime(1000)
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+  })
+
+  it('flick: pending candidate commits after 2.5s without return', () => {
+    const {api, onNegativeSignal, onDoubleTake} = makeSensor()
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 2.0)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+
+    act(() => {
+      jest.advanceTimersByTime(2499)
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+
+    act(() => {
+      jest.advanceTimersByTime(1)
+    })
+    expect(onNegativeSignal).toHaveBeenCalledTimes(1)
+    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick')
+    expect(onDoubleTake).not.toHaveBeenCalled()
+  })
+
+  it('deep_read: fires after 3s centered dwell on Stage 0/1 only', () => {
+    const stage0 = makeSensor({getStage: () => 0})
+    act(() => {
+      stage0.api.reportScrollY(200)
+      stage0.api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(2999)
+    })
+    expect(stage0.onDeepRead).not.toHaveBeenCalled()
+    act(() => {
+      jest.advanceTimersByTime(1)
+    })
+    expect(stage0.onDeepRead).toHaveBeenCalledTimes(1)
+
+    const stage1 = makeSensor({getStage: () => 1})
+    act(() => {
+      stage1.api.reportScrollY(200)
+      stage1.api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(3000)
+    })
+    expect(stage1.onDeepRead).toHaveBeenCalledTimes(1)
+
+    const stage2 = makeSensor({getStage: () => 2})
+    act(() => {
+      stage2.api.reportScrollY(200)
+      stage2.api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(3500)
+    })
+    expect(stage2.onDeepRead).not.toHaveBeenCalled()
+
+    const stage3 = makeSensor({getStage: () => 3})
+    act(() => {
+      stage3.api.reportScrollY(200)
+      stage3.api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(3500)
+    })
+    expect(stage3.onDeepRead).not.toHaveBeenCalled()
+  })
+
+  it('inertia band: |v|=4.5 skips flick when passThroughDecay is false', () => {
+    const {api, onNegativeSignal} = makeSensor({
+      params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: false},
+    })
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 4.5)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    act(() => {
+      jest.advanceTimersByTime(3000)
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+  })
+
+  it('bounce lock: scrollY=30 blocks flick judgment', () => {
+    const {api, onNegativeSignal} = makeSensor()
+
+    act(() => {
+      api.reportScrollY(30)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    // Keep y under bounce lock while establishing flick-speed velocity.
+    applyVelocity(api, 20, 2.0, 10)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    act(() => {
+      jest.advanceTimersByTime(3000)
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+  })
+})

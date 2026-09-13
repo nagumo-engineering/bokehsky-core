@@ -1,0 +1,25 @@
+{
+  "name": "@bokehsky/bsky-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bluesky PostView ↔ BokehItemTarget adapter",
+  "license": "MIT",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "peerDependencies": {
+    "@bokehsky/core": "file:../core"
+  },
+  "dependencies": {
+    "@bokehsky/core": "file:../core"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3"
+  }
+}

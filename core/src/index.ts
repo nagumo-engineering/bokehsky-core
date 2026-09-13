@@ -1,0 +1,72 @@
+export {
+  BOKEH_PRESETS,
+  DEFAULT_BOKEH_CONFIG,
+  DEFAULT_BOKEH_PRESET,
+  DEFAULT_BOKEH_UI,
+  isBokehPresetId,
+  resolveBokehConfig,
+  sanitizeOverrides,
+  toStoredBokehConfig,
+  type BokehConfig,
+  type BokehConfigStored,
+  type BokehMotionParams,
+  type BokehPresetId,
+  type BokehUiPrefs,
+} from './config'
+
+export {
+  isBokehEngageSuppressed,
+  suppressBokehEngage,
+  __resetEngageGateForTests,
+} from './engageGate'
+
+export {
+  applyScoreDelta,
+  decayPenaltyScore,
+  DECAY_FLOOR,
+  DECAY_HALF_LIFE_MS,
+  DOMAIN_PENALTY_CAP,
+  expandPenaltyDeltas,
+  PENALTY_WEIGHT,
+  POSITIVE_WEIGHT,
+  penaltyToStage,
+  shouldSnapClearPositive,
+  STAGE_PENALTY_FLOOR,
+  type BokehStage,
+  type PenaltyDelta,
+  type PenaltyTarget,
+  type PositiveReason,
+} from './stage'
+
+export {
+  penaltyKeysFromTarget,
+  sumPenalties,
+  type SignalTarget,
+  type SignalTargetExtras,
+} from './targets'
+
+export {itemToSignalTarget, type BokehItemTarget} from './types'
+
+export {
+  __resetPenaltyStoreForTests,
+  clearAllDebugDeltas,
+  clearDebugDelta,
+  getPenaltyStoreState,
+  getTargetPenaltyScore,
+  patchDebugDelta,
+  replacePenalties,
+  replaceSanctuary,
+  setDebugDeltas,
+  setPenaltyViewerDid,
+  setPulseUris,
+  subscribePenaltyStore,
+} from './penaltyStore'
+
+export {
+  __resetMotionHudForTests,
+  getMotionHud,
+  resetMotionHud,
+  setMotionHud,
+  subscribeMotionHud,
+  type MotionHudState,
+} from './motionHudStore'
