@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {Component, type ErrorInfo, useCallback, useEffect, useRef, useState} from 'react'
 import {
   Platform,
   Pressable,
@@ -63,10 +63,50 @@ const IS_NATIVE = Platform.OS === 'ios' || Platform.OS === 'android'
 const IS_WEB = Platform.OS === 'web'
 
 /**
+ * Isolates shell chrome failures so a single post cannot tear down the feed.
+ * On error, render plain children (bokeh disabled for that row).
+ */
+class BokehFeatureBoundary extends Component<
+  {children: React.ReactNode; fallback: React.ReactNode},
+  {hasError: boolean}
+> {
+  state = {hasError: false}
+
+  static getDerivedStateFromError() {
+    return {hasError: true}
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    if (IS_DEV) {
+      console.warn('[bokeh] BokehPostShell error', error, info.componentStack)
+    }
+  }
+
+  render() {
+    if (this.state.hasError) return this.props.fallback
+    return this.props.children
+  }
+}
+
+/**
  * Portable post chrome: stage badge, blur/collapse, engage capture.
- * Host apps may wrap this for design-system theming.
+ * Host apps may wrap this for design-system theming / logging.
  */
 export function BokehPostShell({
+  target,
+  children,
+}: {
+  target: BokehItemTarget
+  children: React.ReactNode
+}) {
+  return (
+    <BokehFeatureBoundary fallback={children}>
+      <BokehPostShellInner target={target}>{children}</BokehPostShellInner>
+    </BokehFeatureBoundary>
+  )
+}
+
+function BokehPostShellInner({
   target: item,
   children,
 }: {

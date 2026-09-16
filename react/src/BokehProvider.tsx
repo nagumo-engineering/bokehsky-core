@@ -119,12 +119,17 @@ export function BokehProvider({
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pulseUrisRef = useRef<Set<string>>(new Set())
+  const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const reloadWaitersRef = useRef<Array<{
+    resolve: () => void
+    reject: (error: unknown) => void
+  }>>([])
 
   useEffect(() => {
     setPenaltyViewerDid(viewerDid)
   }, [viewerDid])
 
-  const reload = useCallback(async () => {
+  const reloadNow = useCallback(async () => {
     const [nextPenalties, nextSanctuary] = await Promise.all([
       persistence.getAllEntityPenalties(),
       persistence.listSanctuaryDids(),
@@ -132,6 +137,38 @@ export function BokehProvider({
     replacePenalties(nextPenalties)
     replaceSanctuary(nextSanctuary)
   }, [persistence])
+
+  /**
+   * Coalesce rapid signal-driven reloads so continuous flick/engage bursts
+   * only emit once to subscribers (~1 frame of UI lag is acceptable).
+   */
+  const reload = useCallback(() => {
+    return new Promise<void>((resolve, reject) => {
+      reloadWaitersRef.current.push({resolve, reject})
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
+      reloadTimerRef.current = setTimeout(() => {
+        reloadTimerRef.current = null
+        const waiters = reloadWaitersRef.current
+        reloadWaitersRef.current = []
+        void reloadNow()
+          .then(() => {
+            for (const waiter of waiters) waiter.resolve()
+          })
+          .catch(error => {
+            for (const waiter of waiters) waiter.reject(error)
+          })
+      }, 250)
+    })
+  }, [reloadNow])
+
+  useEffect(() => {
+    return () => {
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current)
+      const waiters = reloadWaitersRef.current
+      reloadWaitersRef.current = []
+      for (const waiter of waiters) waiter.resolve()
+    }
+  }, [])
 
   const flashPenalty = useCallback(
     (postUri: string) => {
@@ -176,7 +213,7 @@ export function BokehProvider({
         await persistence.decayPenalties()
         await persistence.cleanupOldEntities()
         if (!cancelled) {
-          await reload()
+          await reloadNow()
           setReady(true)
         }
       } catch (e) {
@@ -188,7 +225,7 @@ export function BokehProvider({
     return () => {
       cancelled = true
     }
-  }, [configApi, logger, persistence, reload])
+  }, [configApi, logger, persistence, reloadNow])
 
   useEffect(() => {
     if (!ready) return
@@ -197,14 +234,14 @@ export function BokehProvider({
         try {
           await persistence.decayPenalties()
           await persistence.cleanupOldEntities()
-          await reload()
+          await reloadNow()
         } catch (e) {
           logger?.debug?.('bokeh: decay failed', {message: String(e)})
         }
       })()
     }, DECAY_INTERVAL_MS)
     return () => clearInterval(id)
-  }, [ready, reload, persistence, logger])
+  }, [ready, reloadNow, persistence, logger])
 
   useEffect(() => {
     if (!ready || !viewerDid || !syncSanctuary) return
@@ -212,7 +249,7 @@ export function BokehProvider({
     void (async () => {
       try {
         await syncSanctuary(viewerDid)
-        if (!cancelled) await reload()
+        if (!cancelled) await reloadNow()
       } catch (e) {
         logger?.debug?.('bokeh: sanctuary sync failed', {message: String(e)})
       }
@@ -220,7 +257,7 @@ export function BokehProvider({
     return () => {
       cancelled = true
     }
-  }, [ready, viewerDid, syncSanctuary, reload, logger])
+  }, [ready, viewerDid, syncSanctuary, reloadNow, logger])
 
   const penaltyFor = useCallback((target: SignalTarget) => {
     return getTargetPenaltyScore(target)
@@ -366,8 +403,8 @@ export function BokehProvider({
   const resetPenalties = useCallback(async () => {
     await persistence.resetAllPenalties()
     clearAllDebugDeltas()
-    await reload()
-  }, [reload, persistence])
+    await reloadNow()
+  }, [reloadNow, persistence])
 
   const value = useMemo<BokehContextValue>(
     () => ({
