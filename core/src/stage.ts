@@ -65,6 +65,8 @@ export const DECAY_FLOOR = 0.05
 
 /**
  * Pure exponential decay. Returns 0 when the next score falls under the floor.
+ * Clock rewind (now < lastSignalAt) is treated as zero elapsed — never negative
+ * scores, NaN, or Infinity.
  */
 export function decayPenaltyScore(
   penaltyScore: number,
@@ -73,10 +75,20 @@ export function decayPenaltyScore(
   halfLifeMs: number = DECAY_HALF_LIFE_MS,
   floor: number = DECAY_FLOOR,
 ): number {
-  if (penaltyScore <= floor) return 0
+  if (!Number.isFinite(penaltyScore) || penaltyScore <= floor) return 0
+  if (
+    !Number.isFinite(now) ||
+    !Number.isFinite(lastSignalAt) ||
+    !Number.isFinite(halfLifeMs) ||
+    halfLifeMs <= 0 ||
+    !Number.isFinite(floor)
+  ) {
+    return 0
+  }
   const elapsed = Math.max(0, now - lastSignalAt)
   const next = penaltyScore * Math.pow(0.5, elapsed / halfLifeMs)
-  return next < floor ? 0 : next
+  if (!Number.isFinite(next) || next < floor) return 0
+  return next
 }
 
 export type PenaltyTarget = {
