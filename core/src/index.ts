@@ -70,3 +70,15 @@ export {
   subscribeMotionHud,
   type MotionHudState,
 } from './motionHudStore'
+
+export {
+  canPruneSanctuary,
+  type GraphFetchResult,
+} from './sanctuarySync'
+
+export {
+  __resetBokehKillSwitchForTests,
+  configureBokehKillSwitchLogger,
+  isBokehRuntimeKilled,
+  killBokehRuntime,
+} from './killSwitch'

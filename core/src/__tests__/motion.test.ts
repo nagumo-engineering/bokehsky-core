@@ -13,7 +13,7 @@ import {DEFAULT_BOKEH_CONFIG, type SignalTarget} from '@bokehsky/core'
 import {
   useMotionSensor,
   type MotionSensorApi,
-} from '#/lib/bokeh/motion'
+} from '@bokehsky/react'
 
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),

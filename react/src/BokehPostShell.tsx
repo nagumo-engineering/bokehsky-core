@@ -157,8 +157,12 @@ function BokehPostShellInner({
 
   const faded = stage >= 2 && !revealed
   const smoked = stage === 1 && !revealed
-  const collapsed = stage === 3 && !expanded
   const imageBlurRadius = faded ? 18 : smoked ? 6 : 0
+  const overlayIntensity = stage >= 3 && !revealed ? 36 : faded ? 24 : smoked ? 8 : 0
+  const contentOpacity =
+    stage >= 3 && !revealed ? 0.22 : faded ? 0.4 : smoked ? 0.82 : 1
+  const contentBlurPx =
+    stage >= 3 && !revealed ? 18 : faded ? 14 : smoked ? 4 : 0
 
   const showIndicator =
     Boolean(target.authorDid) && config.showFocusIndicator && !isMine
@@ -199,7 +203,7 @@ function BokehPostShellInner({
       hasPenalty={hasPenalty}
       smoked={smoked}
       faded={faded}
-      collapsed={collapsed}
+      collapsed={stage >= 3 && !revealed}
       onPlus={() => debugShift(target.authorDid, 30)}
       onMinus={() => debugShift(target.authorDid, -30)}
     />
@@ -210,27 +214,11 @@ function BokehPostShellInner({
     bokehPenalty: String(Math.round(penalty * 10) / 10),
     bokehSmoked: smoked ? '1' : '0',
     bokehFaded: faded ? '1' : '0',
-    bokehCollapsed: collapsed ? '1' : '0',
-  }
-
-  if (collapsed) {
-    return (
-      <BokehHost
-        dataSet={dataSet}
-        style={styles.relative}
-        onContextMenu={onDebugContextMenu}>
-        <Pressable
-          onPress={engage}
-          accessibilityRole="button"
-          accessibilityLabel="Reduced post, tap to expand"
-          testID="bokeh-post-collapsed"
-          style={[styles.collapsedRow, pulsing && styles.pulseBorder]}>
-          <Text style={styles.mutedText}>Reduced post (tap to expand)</Text>
-        </Pressable>
-        {focusBadge}
-        {debugHud}
-      </BokehHost>
-    )
+    /*
+     * Never mark collapsed for List skip logic — official controls must stay
+     * mounted and touchable. Visual severity is opacity/blur only.
+     */
+    bokehCollapsed: '0',
   }
 
   return (
@@ -242,27 +230,16 @@ function BokehPostShellInner({
         testID={`bokeh-post-stage-${stage}`}
         style={[
           styles.overflowHidden,
-          smoked && {opacity: 0.82},
-          faded && {opacity: 0.4},
-          smoked && webFilter(4),
-          faded && webFilter(14),
+          {opacity: contentOpacity},
+          contentBlurPx > 0 && webFilter(contentBlurPx),
           pulsing && styles.pulseBorder,
         ]}>
         <BokehImageBlurProvider blurRadius={imageBlurRadius}>
-          {faded ? (
-            <Pressable
-              onPress={engage}
-              accessibilityRole="button"
-              accessibilityLabel="Blurred post, tap to reveal">
-              <View pointerEvents="none">{children}</View>
-            </Pressable>
-          ) : (
-            <BokehEngageCapture onEngage={engage}>{children}</BokehEngageCapture>
-          )}
+          <BokehEngageCapture onEngage={engage}>{children}</BokehEngageCapture>
         </BokehImageBlurProvider>
-        {(smoked || faded) && IS_NATIVE && NativeBlurView ? (
+        {overlayIntensity > 0 && IS_NATIVE && NativeBlurView ? (
           <NativeBlurView
-            intensity={smoked ? 8 : 24}
+            intensity={overlayIntensity}
             tint="default"
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, {zIndex: 1}]}
