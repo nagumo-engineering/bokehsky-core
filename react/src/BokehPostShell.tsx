@@ -16,7 +16,6 @@ import {
   type BokehStage,
 } from '@bokehsky/core'
 
-import {BokehEngageCapture} from './BokehEngageCapture'
 import {useBokeh} from './BokehProvider'
 import {BokehImageBlurProvider} from './BokehVisual'
 import {
@@ -46,7 +45,7 @@ function webFilter(blurPx: number): ViewStyle | undefined {
 let NativeBlurView: React.ComponentType<{
   intensity: number
   tint?: string
-  pointerEvents?: 'none'
+  pointerEvents?: 'none' | 'box-none'
   style?: ViewStyle | ViewStyle[]
 }> | null = null
 
@@ -117,11 +116,9 @@ function BokehPostShellInner({
     config,
     viewerDid,
     debugShift,
-    engageFocus,
     nudgeFocusStage,
   } = useBokeh()
   const {acknowledgeInterest} = useBokehMotionActions()
-  const [expanded, setExpanded] = useState(false)
   const [revealed, setRevealed] = useState(false)
 
   const target = itemToSignalTarget(item)
@@ -137,18 +134,9 @@ function BokehPostShellInner({
   useEffect(() => {
     if (penalty > prevPenaltyRef.current) {
       setRevealed(false)
-      setExpanded(false)
     }
     prevPenaltyRef.current = penalty
   }, [penalty])
-
-  const engage = useCallback(() => {
-    const next = targetRef.current
-    setExpanded(true)
-    setRevealed(true)
-    acknowledgeInterest(next)
-    void engageFocus(next)
-  }, [acknowledgeInterest, engageFocus])
 
   const isMine =
     item.isAuthor ??
@@ -172,7 +160,6 @@ function BokehPostShellInner({
     async (delta: 1 | -1) => {
       const next = targetRef.current
       if (delta < 0) {
-        setExpanded(true)
         setRevealed(true)
         acknowledgeInterest(next)
       }
@@ -227,6 +214,7 @@ function BokehPostShellInner({
       style={styles.relative}
       onContextMenu={onDebugContextMenu}>
       <View
+        pointerEvents="box-none"
         testID={`bokeh-post-stage-${stage}`}
         style={[
           styles.overflowHidden,
@@ -235,7 +223,7 @@ function BokehPostShellInner({
           pulsing && styles.pulseBorder,
         ]}>
         <BokehImageBlurProvider blurRadius={imageBlurRadius}>
-          <BokehEngageCapture onEngage={engage}>{children}</BokehEngageCapture>
+          {children}
         </BokehImageBlurProvider>
         {overlayIntensity > 0 && IS_NATIVE && NativeBlurView ? (
           <NativeBlurView

@@ -8,28 +8,46 @@ import {
 
 import {
   BOKEH_PRESETS,
-  __resetPenaltyStoreForTests,
-  getTargetPenaltyScore,
-  penaltyToStage,
-  replacePenalties,
+  PENALTY_WEIGHT,
+  POSITIVE_WEIGHT,
   STAGE_PENALTY_FLOOR,
-  type BokehPresetId,
-} from '@bokehsky/core'
-
-import {
   __resetBokehStoreForTests,
+  __resetPenaltyStoreForTests,
   __setMaxPenaltyEntitiesForTests,
   addPenalty,
   applyPositiveSignal,
+  configureBokehKvStore,
   countPenaltyEntities,
   getDatabase,
   getEntityPenalties,
-  PENALTY_WEIGHT,
-  POSITIVE_WEIGHT,
+  getTargetPenaltyScore,
+  penaltyToStage,
+  replacePenalties,
   resetAllPenalties,
   resetPenalty,
   setEntityPenaltyScore,
-} from '#/lib/bokeh/db'
+  type BokehKvStore,
+  type BokehPresetId,
+} from '@bokehsky/core'
+
+function createMemoryKvStore(): BokehKvStore {
+  const map = new Map<string, string>()
+  return {
+    async getItem(key) {
+      return map.has(key) ? map.get(key)! : null
+    },
+    async setItem(key, value) {
+      map.set(key, value)
+    },
+    async removeItem(key) {
+      map.delete(key)
+    },
+  }
+}
+
+beforeEach(() => {
+  configureBokehKvStore(createMemoryKvStore())
+})
 
 describe('penaltyToStage boundaries (shared across presets)', () => {
   const presets = Object.keys(BOKEH_PRESETS) as BokehPresetId[]

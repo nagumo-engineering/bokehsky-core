@@ -9,17 +9,35 @@ import {
 
 import {
   __resetBokehKillSwitchForTests,
-  canPruneSanctuary,
-  isBokehRuntimeKilled,
-  killBokehRuntime,
-} from '@bokehsky/core'
-
-import {
   __resetBokehStoreForTests,
   addPenalty,
+  canPruneSanctuary,
+  configureBokehKvStore,
   flushPendingPersists,
   getDatabase,
-} from '#/lib/bokeh/db'
+  isBokehRuntimeKilled,
+  killBokehRuntime,
+  type BokehKvStore,
+} from '@bokehsky/core'
+
+function createMemoryKvStore(): BokehKvStore {
+  const map = new Map<string, string>()
+  return {
+    async getItem(key) {
+      return map.has(key) ? map.get(key)! : null
+    },
+    async setItem(key, value) {
+      map.set(key, value)
+    },
+    async removeItem(key) {
+      map.delete(key)
+    },
+  }
+}
+
+beforeEach(() => {
+  configureBokehKvStore(createMemoryKvStore())
+})
 
 describe('flushPendingPersists', () => {
   beforeEach(async () => {

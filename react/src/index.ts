@@ -27,6 +27,14 @@ export {
   useBokehMotionActions,
   type BokehMotionActions,
 } from './motionActions'
+export {
+  BokehFeedBridge,
+  useBokehMotion,
+  type BokehFeedBridgeHost,
+  type BokehFeedBridgeScrollHandlers,
+  type BokehFeedBridgeScrollProviderProps,
+  type BokehFeedBridgeErrorBoundaryProps,
+} from './BokehFeedBridge'
 
 export {
   useMotionSensor,
@@ -42,7 +50,10 @@ export {
   type MotionHudState,
 } from './useMotionSensor'
 
-export {useBokehPersistLifecycle} from './useBokehPersistLifecycle'
+export {
+  useBokehPersistLifecycle,
+  type BokehPersistLifecycleOptions,
+} from './useBokehPersistLifecycle'
 
 /** Portable UI shells — import from `@bokehsky/react/ui` to avoid RN type coupling on hosts. */
 export type {}
