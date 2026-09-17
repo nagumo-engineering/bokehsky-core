@@ -83,6 +83,8 @@ type BokehShellChromeValue = {
   revealed: boolean
   smoked: boolean
   faded: boolean
+  /** Stage ≥ 3 and not yet expanded — content replaced by compact bar. */
+  collapsed: boolean
   pulsing: boolean
   contentOpacity: number
   contentBlurPx: number
@@ -90,7 +92,7 @@ type BokehShellChromeValue = {
   overlayIntensity: number
   /** Clear blur/opacity only (e.g. stage − stepper). */
   clearBlur: () => void
-  /** Tap reveal: clear blur and record positive interest. */
+  /** Tap reveal / expand: clear mask and record positive interest. */
   reveal: () => void
 }
 
@@ -207,31 +209,18 @@ function BokehPostShellInner({
     Boolean(viewerDid && target.authorDid && target.authorDid === viewerDid)
   const hasPenalty = penalty > 0 || pulsing
 
-  const faded = stage >= 2 && !revealed
+  /*
+   * Stage visuals:
+   * 1 smoke, 2 fade (masked content + tap-to-reveal),
+   * 3 collapsed bar until expand (revealed).
+   */
+  const collapsed = stage >= 3 && !revealed
   const smoked = stage === 1 && !revealed
+  const faded = stage === 2 && !revealed
   const imageBlurRadius = faded ? 18 : smoked ? 6 : 0
-  const overlayIntensity =
-    stage >= 3 && !revealed ? 28 : faded ? 16 : smoked ? 6 : 0
-  const contentOpacity =
-    revealed || stage < 1
-      ? 1
-      : stage >= 3
-        ? 0.22
-        : faded
-          ? 0.4
-          : smoked
-            ? 0.82
-            : 1
-  const contentBlurPx =
-    revealed || stage < 1
-      ? 0
-      : stage >= 3
-        ? 18
-        : faded
-          ? 14
-          : smoked
-            ? 4
-            : 0
+  const overlayIntensity = faded ? 16 : smoked ? 6 : 0
+  const contentOpacity = faded ? 0.4 : smoked ? 0.82 : 1
+  const contentBlurPx = faded ? 14 : smoked ? 4 : 0
 
   const chrome = useMemo<BokehShellChromeValue>(
     () => ({
@@ -239,6 +228,7 @@ function BokehPostShellInner({
       revealed,
       smoked,
       faded,
+      collapsed,
       pulsing,
       contentOpacity,
       contentBlurPx,
@@ -252,6 +242,7 @@ function BokehPostShellInner({
       revealed,
       smoked,
       faded,
+      collapsed,
       pulsing,
       contentOpacity,
       contentBlurPx,
@@ -286,7 +277,7 @@ function BokehPostShellInner({
       hasPenalty={hasPenalty}
       smoked={smoked}
       faded={faded}
-      collapsed={stage >= 3 && !revealed}
+      collapsed={collapsed}
       onPlus={() => debugShift(target.authorDid, 30)}
       onMinus={() => debugShift(target.authorDid, -30)}
     />
@@ -298,10 +289,10 @@ function BokehPostShellInner({
     bokehSmoked: smoked ? '1' : '0',
     bokehFaded: faded ? '1' : '0',
     /*
-     * Never mark collapsed for List skip logic — official controls must stay
-     * mounted and touchable. Visual severity is opacity/blur only.
+     * Visual collapse only — PostControls stay mounted outside
+     * BokehPostContent so report / engage actions remain reachable.
      */
-    bokehCollapsed: '0',
+    bokehCollapsed: collapsed ? '1' : '0',
   }
 
   return (
@@ -325,6 +316,7 @@ function BokehPostShellInner({
 /**
  * Applies stage opacity / blur / image blur / native overlay to post content
  * only (meta, text, media). Hosts must keep PostControls / KnownLikers outside.
+ * Stage ≥ 3 (unexpanded) renders a compact "Reduced post" bar instead of body.
  */
 export function BokehPostContent({children}: {children: React.ReactNode}) {
   const chrome = useBokehShellChrome()
@@ -345,12 +337,31 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
   const {
     smoked,
     faded,
+    collapsed,
+    pulsing,
     contentOpacity,
     contentBlurPx,
     imageBlurRadius,
     overlayIntensity,
     reveal,
   } = chrome
+
+  if (collapsed) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Reduced post, tap to expand"
+        testID="bokeh-post-collapsed"
+        onPress={e => {
+          ;(e as {stopPropagation?: () => void})?.stopPropagation?.()
+          reveal()
+        }}
+        style={[styles.collapsedRow, pulsing && styles.pulseBorder]}>
+        <Text style={styles.mutedText}>Reduced post (tap to expand)</Text>
+      </Pressable>
+    )
+  }
+
   const needsReveal = smoked || faded
 
   const body = (
