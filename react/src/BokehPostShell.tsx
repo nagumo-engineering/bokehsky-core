@@ -27,7 +27,6 @@ import {
   type BokehStage,
 } from '@bokehsky/core'
 
-import {BokehEngageCapture} from './BokehEngageCapture'
 import {useBokeh} from './BokehProvider'
 import {BokehImageBlurProvider} from './BokehVisual'
 import {
@@ -170,10 +169,16 @@ function BokehPostShellInner({
   const targetRef = useRef(target)
   targetRef.current = target
   const penalty = useTargetPenaltyScore(target)
-  const stage = penaltyToStage(penalty)
+  /*
+   * Guests cannot reveal or adjust stages — never apply blur from leftover
+   * device penalties while logged out.
+   */
+  const hasSession = Boolean(viewerDid)
+  const stage = hasSession ? penaltyToStage(penalty) : (0 as BokehStage)
   const prevPenaltyRef = useRef(penalty)
   const isDeepRead = useIsDeepReadPending(item.uri)
-  const pulsing = useIsPulsing(item.uri)
+  const pulsingRaw = useIsPulsing(item.uri)
+  const pulsing = hasSession && pulsingRaw
   const isMutual = useIsProtectedDid(target.authorDid)
 
   useEffect(() => {
@@ -356,16 +361,21 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
         contentBlurPx > 0 && webFilter(contentBlurPx),
       ]}>
       <BokehImageBlurProvider blurRadius={imageBlurRadius}>
-        {faded ? (
+        {needsReveal ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Blurred post, tap to reveal"
             testID="bokeh-post-reveal"
-            onPress={reveal}>
+            onPress={e => {
+              /*
+               * First tap while masked: reveal only. Block parent Link
+               * (thread open) and child RichText links / mentions.
+               */
+              ;(e as {stopPropagation?: () => void})?.stopPropagation?.()
+              reveal()
+            }}>
             <View pointerEvents="none">{children}</View>
           </Pressable>
-        ) : needsReveal ? (
-          <BokehEngageCapture onEngage={reveal}>{children}</BokehEngageCapture>
         ) : (
           children
         )}
