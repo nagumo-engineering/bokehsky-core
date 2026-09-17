@@ -5,12 +5,19 @@ export type BokehMotionActions = {
   acknowledgeInterest: (target: SignalTarget) => void
 }
 
-const noopActions: BokehMotionActions = {
+const MOTION_ACTIONS_UNSET = Symbol('bokeh.motionActions.unset')
+
+type BokehMotionActionsValue = BokehMotionActions & {
+  [MOTION_ACTIONS_UNSET]?: true
+}
+
+const noopActions: BokehMotionActionsValue = {
   acknowledgeInterest: () => {},
+  [MOTION_ACTIONS_UNSET]: true,
 }
 
 const BokehMotionActionsContext =
-  createContext<BokehMotionActions>(noopActions)
+  createContext<BokehMotionActionsValue>(noopActions)
 BokehMotionActionsContext.displayName = 'BokehMotionActionsContext'
 
 export function BokehMotionActionsProvider({
@@ -27,6 +34,20 @@ export function BokehMotionActionsProvider({
   )
 }
 
+let warnedMissingMotionActions = false
+
 export function useBokehMotionActions(): BokehMotionActions {
-  return useContext(BokehMotionActionsContext)
+  const value = useContext(BokehMotionActionsContext)
+  if (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    value[MOTION_ACTIONS_UNSET] &&
+    !warnedMissingMotionActions
+  ) {
+    warnedMissingMotionActions = true
+    console.error(
+      '[bokeh] useBokehMotionActions() outside BokehMotionActionsProvider — acknowledgeInterest is a no-op.',
+    )
+  }
+  return value
 }

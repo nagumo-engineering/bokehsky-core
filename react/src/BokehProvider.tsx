@@ -51,8 +51,8 @@ export type BokehContextValue = {
   setPreset: (preset: BokehPresetId) => Promise<void>
   setConfigOverrides: (overrides: Partial<BokehMotionParams>) => Promise<void>
   setUiPrefs: (prefs: Partial<BokehUiPrefs>) => Promise<void>
-  resetConfig: () => Promise<void>
-  resetPenalties: () => Promise<void>
+  resetConfig: () => Promise<boolean>
+  resetPenalties: () => Promise<boolean>
   penaltyFor: (target: SignalTarget) => number
   applyNegative: (
     target: SignalTarget,
@@ -78,8 +78,8 @@ const defaultBokehContext: BokehContextValue = {
   setPreset: async () => {},
   setConfigOverrides: async () => {},
   setUiPrefs: async () => {},
-  resetConfig: async () => {},
-  resetPenalties: async () => {},
+  resetConfig: async () => false,
+  resetPenalties: async () => false,
   penaltyFor: () => 0,
   applyNegative: async () => false,
   applyPositive: async () => {},
@@ -418,14 +418,16 @@ export function BokehProvider({
     [configApi],
   )
 
-  const resetConfig = useCallback(async () => {
+  const resetConfig = useCallback(async (): Promise<boolean> => {
     setConfig(await configApi.reset())
+    return true
   }, [configApi])
 
-  const resetPenalties = useCallback(async () => {
+  const resetPenalties = useCallback(async (): Promise<boolean> => {
     await persistence.resetAllPenalties()
     clearAllDebugDeltas()
     await reloadNow()
+    return true
   }, [reloadNow, persistence])
 
   const value = useMemo<BokehContextValue>(

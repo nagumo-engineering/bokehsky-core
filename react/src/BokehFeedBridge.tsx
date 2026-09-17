@@ -26,6 +26,8 @@ import {
   type MotionSensorApi,
 } from './useMotionSensor'
 
+const MOTION_CONTEXT_UNSET = Symbol('bokeh.motion.unset')
+
 type BokehMotionValue = {
   markDetailOpened: (target: SignalTarget) => void
   acknowledgeInterest: (target: SignalTarget) => void
@@ -34,17 +36,35 @@ type BokehMotionValue = {
     isVisible: boolean,
     index: number,
   ) => void
+  [MOTION_CONTEXT_UNSET]?: true
 }
 
-const BokehMotionContext = createContext<BokehMotionValue>({
+const defaultMotionValue: BokehMotionValue = {
   markDetailOpened: () => {},
   acknowledgeInterest: () => {},
   onItemVisibilityChange: () => {},
-})
+  [MOTION_CONTEXT_UNSET]: true,
+}
+
+const BokehMotionContext = createContext<BokehMotionValue>(defaultMotionValue)
 BokehMotionContext.displayName = 'BokehMotionContext'
 
+let warnedMissingMotion = false
+
 export function useBokehMotion(): BokehMotionValue {
-  return useContext(BokehMotionContext)
+  const value = useContext(BokehMotionContext)
+  if (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    value[MOTION_CONTEXT_UNSET] &&
+    !warnedMissingMotion
+  ) {
+    warnedMissingMotion = true
+    console.error(
+      '[bokeh] useBokehMotion() outside BokehFeedBridge — motion APIs are no-ops.',
+    )
+  }
+  return value
 }
 
 type ScrollOffsetEvent = {
