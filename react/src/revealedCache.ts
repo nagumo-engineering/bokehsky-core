@@ -1,7 +1,10 @@
 /**
  * Session-scoped cache of posts the viewer has temporarily revealed.
  * Survives list cell recycle/remount; cleared when penalty increases.
+ * Bounded FIFO (insertion order) so long sessions cannot grow unboundedly.
  */
+
+const MAX_REVEALED = 500
 
 const revealedUris = new Set<string>()
 const listeners = new Set<() => void>()
@@ -24,8 +27,22 @@ export function isPostRevealed(uri: string): boolean {
 }
 
 export function markPostRevealed(uri: string): void {
-  if (!uri || revealedUris.has(uri)) return
+  if (!uri) return
+  if (revealedUris.has(uri)) {
+    /*
+     * Refresh insertion order: delete + re-add so a re-reveal of an existing
+     * URI is treated as most-recent (still FIFO eviction of oldest).
+     */
+    revealedUris.delete(uri)
+    revealedUris.add(uri)
+    return
+  }
   revealedUris.add(uri)
+  while (revealedUris.size > MAX_REVEALED) {
+    const oldest = revealedUris.values().next().value
+    if (oldest === undefined) break
+    revealedUris.delete(oldest)
+  }
   emit()
 }
 

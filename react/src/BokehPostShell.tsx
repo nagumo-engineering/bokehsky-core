@@ -99,6 +99,8 @@ const BokehShellChromeContext = createContext<BokehShellChromeValue | null>(
   null,
 )
 
+let warnedMissingShellChrome = false
+
 function useBokehShellChrome() {
   return useContext(BokehShellChromeContext)
 }
@@ -322,6 +324,16 @@ function BokehPostShellInner({
 export function BokehPostContent({children}: {children: React.ReactNode}) {
   const chrome = useBokehShellChrome()
   if (!chrome) {
+    if (
+      typeof __DEV__ !== 'undefined' &&
+      __DEV__ &&
+      !warnedMissingShellChrome
+    ) {
+      warnedMissingShellChrome = true
+      console.warn(
+        '[bokeh] BokehPostContent used outside BokehPostShell — blur/opacity/reveal are no-ops.',
+      )
+    }
     return <>{children}</>
   }
 
