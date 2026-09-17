@@ -1,4 +1,14 @@
-import {Component, type ErrorInfo, useCallback, useEffect, useRef, useState} from 'react'
+import {
+  Component,
+  createContext,
+  type ErrorInfo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   Platform,
   Pressable,
@@ -16,6 +26,7 @@ import {
   type BokehStage,
 } from '@bokehsky/core'
 
+import {BokehEngageCapture} from './BokehEngageCapture'
 import {useBokeh} from './BokehProvider'
 import {BokehImageBlurProvider} from './BokehVisual'
 import {
@@ -61,6 +72,30 @@ const IS_DEV = typeof __DEV__ !== 'undefined' ? __DEV__ : false
 const IS_NATIVE = Platform.OS === 'ios' || Platform.OS === 'android'
 const IS_WEB = Platform.OS === 'web'
 
+type BokehShellChromeValue = {
+  stage: BokehStage
+  revealed: boolean
+  smoked: boolean
+  faded: boolean
+  pulsing: boolean
+  contentOpacity: number
+  contentBlurPx: number
+  imageBlurRadius: number
+  overlayIntensity: number
+  /** Clear blur/opacity only (e.g. stage − stepper). */
+  clearBlur: () => void
+  /** Tap reveal: clear blur and record positive interest. */
+  reveal: () => void
+}
+
+const BokehShellChromeContext = createContext<BokehShellChromeValue | null>(
+  null,
+)
+
+function useBokehShellChrome() {
+  return useContext(BokehShellChromeContext)
+}
+
 /**
  * Isolates shell chrome failures so a single post cannot tear down the feed.
  * On error, render plain children (bokeh disabled for that row).
@@ -88,8 +123,9 @@ class BokehFeatureBoundary extends Component<
 }
 
 /**
- * Portable post chrome: stage badge, blur/collapse, engage capture.
- * Host apps may wrap this for design-system theming / logging.
+ * Portable post chrome: stage context, debug HUD.
+ * Hosts wrap header/body/media with `BokehPostContent` and leave
+ * PostControls / KnownLikers outside that tree so actions stay clear.
  */
 export function BokehPostShell({
   target,
@@ -112,14 +148,13 @@ function BokehPostShellInner({
   target: BokehItemTarget
   children: React.ReactNode
 }) {
-  const {
-    config,
-    viewerDid,
-    debugShift,
-  } = useBokeh()
+  const {config, viewerDid, debugShift, engageFocus} = useBokeh()
+  const {acknowledgeInterest} = useBokehMotionActions()
   const [revealed, setRevealed] = useState(false)
 
   const target = itemToSignalTarget(item)
+  const targetRef = useRef(target)
+  targetRef.current = target
   const penalty = useTargetPenaltyScore(target)
   const stage = penaltyToStage(penalty)
   const prevPenaltyRef = useRef(penalty)
@@ -134,6 +169,17 @@ function BokehPostShellInner({
     prevPenaltyRef.current = penalty
   }, [penalty])
 
+  const clearBlur = useCallback(() => {
+    setRevealed(true)
+  }, [])
+
+  const reveal = useCallback(() => {
+    const next = targetRef.current
+    setRevealed(true)
+    acknowledgeInterest(next)
+    void engageFocus(next)
+  }, [acknowledgeInterest, engageFocus])
+
   const isMine =
     item.isAuthor ??
     Boolean(viewerDid && target.authorDid && target.authorDid === viewerDid)
@@ -142,21 +188,57 @@ function BokehPostShellInner({
   const faded = stage >= 2 && !revealed
   const smoked = stage === 1 && !revealed
   const imageBlurRadius = faded ? 18 : smoked ? 6 : 0
-  /*
-   * Keep post chrome (like/repost/menu → Report) readable for Play UGC
-   * discoverability. Severity lives in image blur + a top-biased overlay that
-   * stops above the control row, not in near-invisible whole-row opacity.
-   */
-  const overlayIntensity = stage >= 3 && !revealed ? 28 : faded ? 16 : smoked ? 6 : 0
-  /*
-   * Never dim the whole row — PostControls (report menu) must stay at full
-   * opacity for store UGC discoverability. Severity is image blur + overlay only.
-   */
-  const contentOpacity = 1
-  /* Do not web-filter the whole tree — that would soft-blur Report/Mute UI. */
-  const contentBlurPx = 0
-  /** Reserve space so absolute blur does not sit over PostControls (~48–56px). */
-  const controlsClearance = 56
+  const overlayIntensity =
+    stage >= 3 && !revealed ? 28 : faded ? 16 : smoked ? 6 : 0
+  const contentOpacity =
+    revealed || stage < 1
+      ? 1
+      : stage >= 3
+        ? 0.22
+        : faded
+          ? 0.4
+          : smoked
+            ? 0.82
+            : 1
+  const contentBlurPx =
+    revealed || stage < 1
+      ? 0
+      : stage >= 3
+        ? 18
+        : faded
+          ? 14
+          : smoked
+            ? 4
+            : 0
+
+  const chrome = useMemo<BokehShellChromeValue>(
+    () => ({
+      stage,
+      revealed,
+      smoked,
+      faded,
+      pulsing,
+      contentOpacity,
+      contentBlurPx,
+      imageBlurRadius,
+      overlayIntensity,
+      clearBlur,
+      reveal,
+    }),
+    [
+      stage,
+      revealed,
+      smoked,
+      faded,
+      pulsing,
+      contentOpacity,
+      contentBlurPx,
+      imageBlurRadius,
+      overlayIntensity,
+      clearBlur,
+      reveal,
+    ],
+  )
 
   const showDebugHud = IS_DEV && config.showDebugHud
 
@@ -201,37 +283,78 @@ function BokehPostShellInner({
   }
 
   return (
-    <BokehHost
-      dataSet={dataSet}
-      style={styles.relative}
-      onContextMenu={onDebugContextMenu}>
-      <View
-        pointerEvents="box-none"
-        testID={`bokeh-post-stage-${stage}`}
-        style={[
-          styles.overflowHidden,
-          {opacity: contentOpacity},
-          contentBlurPx > 0 && webFilter(contentBlurPx),
-          pulsing && styles.pulseBorder,
-        ]}>
-        <BokehImageBlurProvider blurRadius={imageBlurRadius}>
+    <BokehShellChromeContext.Provider value={chrome}>
+      <BokehHost
+        dataSet={dataSet}
+        style={styles.relative}
+        onContextMenu={onDebugContextMenu}>
+        <View
+          pointerEvents="box-none"
+          testID={`bokeh-post-stage-${stage}`}
+          style={[styles.overflowHidden, pulsing && styles.pulseBorder]}>
           {children}
-        </BokehImageBlurProvider>
-        {overlayIntensity > 0 && IS_NATIVE && NativeBlurView ? (
-          <NativeBlurView
-            intensity={overlayIntensity}
-            tint="default"
-            pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              {zIndex: 1, bottom: controlsClearance},
-            ]}
-          />
-        ) : null}
-      </View>
-      {debugHud}
-    </BokehHost>
+        </View>
+        {debugHud}
+      </BokehHost>
+    </BokehShellChromeContext.Provider>
   )
+}
+
+/**
+ * Applies stage opacity / blur / image blur / native overlay to post content
+ * only (meta, text, media). Hosts must keep PostControls / KnownLikers outside.
+ */
+export function BokehPostContent({children}: {children: React.ReactNode}) {
+  const chrome = useBokehShellChrome()
+  if (!chrome) {
+    return <>{children}</>
+  }
+
+  const {
+    smoked,
+    faded,
+    contentOpacity,
+    contentBlurPx,
+    imageBlurRadius,
+    overlayIntensity,
+    reveal,
+  } = chrome
+  const needsReveal = smoked || faded
+
+  const body = (
+    <View
+      style={[
+        styles.overflowHidden,
+        {opacity: contentOpacity},
+        contentBlurPx > 0 && webFilter(contentBlurPx),
+      ]}>
+      <BokehImageBlurProvider blurRadius={imageBlurRadius}>
+        {faded ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Blurred post, tap to reveal"
+            testID="bokeh-post-reveal"
+            onPress={reveal}>
+            <View pointerEvents="none">{children}</View>
+          </Pressable>
+        ) : needsReveal ? (
+          <BokehEngageCapture onEngage={reveal}>{children}</BokehEngageCapture>
+        ) : (
+          children
+        )}
+      </BokehImageBlurProvider>
+      {overlayIntensity > 0 && IS_NATIVE && NativeBlurView ? (
+        <NativeBlurView
+          intensity={overlayIntensity}
+          tint="default"
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, {zIndex: 1}]}
+        />
+      ) : null}
+    </View>
+  )
+
+  return body
 }
 
 /**
@@ -241,6 +364,7 @@ function BokehPostShellInner({
 export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   const {config, viewerDid, nudgeFocusStage} = useBokeh()
   const {acknowledgeInterest} = useBokehMotionActions()
+  const chrome = useBokehShellChrome()
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
@@ -257,11 +381,12 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
     async (delta: 1 | -1) => {
       const next = targetRef.current
       if (delta < 0) {
+        chrome?.clearBlur()
         acknowledgeInterest(next)
       }
       await nudgeFocusStage(next, delta)
     },
-    [acknowledgeInterest, nudgeFocusStage],
+    [acknowledgeInterest, chrome, nudgeFocusStage],
   )
 
   if (!show) return null
@@ -302,8 +427,10 @@ function BokehFocusBadgeControls({
     <View pointerEvents="box-none" style={styles.badgeWrap}>
       <View
         {...ignoreEngageProps}
-        onTouchStart={() => suppressBokehEngage()}
-        onTouchStartCapture={() => suppressBokehEngage()}>
+        {...({
+          onTouchStart: () => suppressBokehEngage(),
+          onTouchStartCapture: () => suppressBokehEngage(),
+        } as Record<string, unknown>)}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Depth of field stage ${stage}`}
@@ -319,7 +446,9 @@ function BokehFocusBadgeControls({
         {open && (
           <View
             testID="bokeh-stage-stepper"
-            onTouchStart={() => suppressBokehEngage()}
+            {...({
+              onTouchStart: () => suppressBokehEngage(),
+            } as Record<string, unknown>)}
             style={styles.stepper}>
             <Pressable
               accessibilityRole="button"
