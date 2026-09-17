@@ -5,12 +5,11 @@
 let killed = false
 
 type KillLogger = {
-  warn: (message: string, meta?: Record<string, unknown>) => void
+  warn?: (message: string, meta?: Record<string, unknown>) => void
+  error?: (message: string, meta?: Record<string, unknown>) => void
 }
 
-let killLogger: KillLogger = {
-  warn: () => {},
-}
+let killLogger: KillLogger = {}
 
 export function configureBokehKillSwitchLogger(logger: KillLogger): void {
   killLogger = logger
@@ -23,7 +22,13 @@ export function isBokehRuntimeKilled(): boolean {
 export function killBokehRuntime(reason: string): void {
   if (killed) return
   killed = true
-  killLogger.warn('bokeh: runtime kill switch engaged', {reason})
+  const meta = {reason}
+  const message = 'bokeh: runtime kill switch engaged'
+  if (killLogger.error) {
+    killLogger.error(message, meta)
+  } else if (killLogger.warn) {
+    killLogger.warn(message, meta)
+  }
 }
 
 /** Test-only reset so suites can re-enable Bokeh after a kill. */

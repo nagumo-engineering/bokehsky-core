@@ -146,11 +146,21 @@ function BokehPostShellInner({
   const faded = stage >= 2 && !revealed
   const smoked = stage === 1 && !revealed
   const imageBlurRadius = faded ? 18 : smoked ? 6 : 0
-  const overlayIntensity = stage >= 3 && !revealed ? 36 : faded ? 24 : smoked ? 8 : 0
-  const contentOpacity =
-    stage >= 3 && !revealed ? 0.22 : faded ? 0.4 : smoked ? 0.82 : 1
-  const contentBlurPx =
-    stage >= 3 && !revealed ? 18 : faded ? 14 : smoked ? 4 : 0
+  /*
+   * Keep post chrome (like/repost/menu → Report) readable for Play UGC
+   * discoverability. Severity lives in image blur + a top-biased overlay that
+   * stops above the control row, not in near-invisible whole-row opacity.
+   */
+  const overlayIntensity = stage >= 3 && !revealed ? 28 : faded ? 16 : smoked ? 6 : 0
+  /*
+   * Never dim the whole row — PostControls (report menu) must stay at full
+   * opacity for store UGC discoverability. Severity is image blur + overlay only.
+   */
+  const contentOpacity = 1
+  /* Do not web-filter the whole tree — that would soft-blur Report/Mute UI. */
+  const contentBlurPx = 0
+  /** Reserve space so absolute blur does not sit over PostControls (~48–56px). */
+  const controlsClearance = 56
 
   const showIndicator =
     Boolean(target.authorDid) && config.showFocusIndicator && !isMine
@@ -230,7 +240,10 @@ function BokehPostShellInner({
             intensity={overlayIntensity}
             tint="default"
             pointerEvents="none"
-            style={[StyleSheet.absoluteFill, {zIndex: 1}]}
+            style={[
+              StyleSheet.absoluteFill,
+              {zIndex: 1, bottom: controlsClearance},
+            ]}
           />
         ) : null}
       </View>

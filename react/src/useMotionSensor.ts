@@ -1,4 +1,5 @@
 import {useEffect, useRef} from 'react'
+import {AppState, type AppStateStatus} from 'react-native'
 
 import {
   DEFAULT_BOKEH_CONFIG,
@@ -84,8 +85,11 @@ export function useMotionSensor<T>({
   onHudChangeRef.current = onHudChange
   const enabledRef = useRef(enabled)
   enabledRef.current = enabled
+  const pausedRef = useRef(false)
   const paramsRef = useRef(params)
   paramsRef.current = params
+
+  const isLive = () => enabledRef.current && !pausedRef.current
 
   const signedVelocityRef = useRef(0)
   const lastScrollRef = useRef({y: 0, t: Date.now()})
@@ -142,7 +146,7 @@ export function useMotionSensor<T>({
 
   const commitPendingFlick = (target: SignalTarget) => {
     pendingFlickRef.current.delete(target.postUri)
-    if (!enabledRef.current) return
+    if (!isLive()) return
     onNegativeSignalRef.current(target, 'flick')
   }
 
@@ -159,7 +163,7 @@ export function useMotionSensor<T>({
     const timer = setTimeout(() => {
       doubleTakeTimerRef.current.delete(target.postUri)
       doubleTakeCandidateRef.current.delete(target.postUri)
-      if (!enabledRef.current) return
+      if (!isLive()) return
       if (!dwellRef.current.has(target.postUri)) return
       if (absVelocity() > paramsRef.current.stillVelocityPxMs) return
       onDoubleTakeRef.current?.(target)
@@ -197,7 +201,7 @@ export function useMotionSensor<T>({
     clearDeepReadTimer()
     const stage = centered ? (getStageRef.current?.(centered.target) ?? 0) : 0
     const canArm =
-      Boolean(nextUri && centered && enabledRef.current && onDeepReadRef.current) &&
+      Boolean(nextUri && centered && isLive() && onDeepReadRef.current) &&
       !deepReadFiredRef.current.has(nextUri ?? '') &&
       stage < 2
     onHudChangeRef.current?.({
@@ -210,6 +214,7 @@ export function useMotionSensor<T>({
     const target = centered.target
     deepReadTimerRef.current = setTimeout(() => {
       deepReadTimerRef.current = null
+      if (!isLive()) return
       if (centeredUriRef.current !== nextUri) return
       const liveStage = getStageRef.current?.(target) ?? 0
       if (liveStage >= 2) {
@@ -229,6 +234,7 @@ export function useMotionSensor<T>({
   }
 
   const reportScrollY = (y: number) => {
+    if (!isLive()) return
     const t = Date.now()
     const dt = t - lastScrollRef.current.t
     if (dt > 0) {
@@ -239,6 +245,7 @@ export function useMotionSensor<T>({
     scheduleDoubleTakes()
     settleTimerRef.current = setTimeout(() => {
       settleTimerRef.current = null
+      if (!isLive()) return
       scheduleDoubleTakes()
     }, 120)
   }
@@ -248,6 +255,7 @@ export function useMotionSensor<T>({
     isVisible: boolean,
     index: number,
   ) => {
+    if (!isLive()) return
     const target = getTargetRef.current(item)
     if (!target) return
     const uri = target.postUri
@@ -282,7 +290,7 @@ export function useMotionSensor<T>({
     dwellRef.current.delete(uri)
     updateCentered()
     if (!entered) return
-    if (!enabledRef.current) return
+    if (!isLive()) return
     if (stage >= 3) return
     const scrollY = lastScrollRef.current.y
     if (scrollY < cfg.bounceLockY) return
@@ -304,18 +312,41 @@ export function useMotionSensor<T>({
     acknowledgeInterest(target)
   }
 
+  const pauseAll = () => {
+    pausedRef.current = true
+    clearDeepReadTimer()
+    clearAllPendingFlicks()
+    for (const uri of [...doubleTakeTimerRef.current.keys()]) {
+      clearDoubleTake(uri)
+    }
+    doubleTakeCandidateRef.current.clear()
+    if (settleTimerRef.current) {
+      clearTimeout(settleTimerRef.current)
+      settleTimerRef.current = null
+    }
+    onHudChangeRef.current?.({
+      centeredUri: null,
+      deepReadPending: false,
+    })
+  }
+
+  useEffect(() => {
+    const onAppState = (next: AppStateStatus) => {
+      if (next === 'background' || next === 'inactive') {
+        pauseAll()
+      } else if (next === 'active') {
+        pausedRef.current = false
+      }
+    }
+    const sub = AppState.addEventListener('change', onAppState)
+    return () => {
+      sub.remove()
+    }
+  }, [])
+
   useEffect(() => {
     return () => {
-      clearDeepReadTimer()
-      clearAllPendingFlicks()
-      for (const uri of [...doubleTakeTimerRef.current.keys()]) {
-        clearDoubleTake(uri)
-      }
-      doubleTakeCandidateRef.current.clear()
-      if (settleTimerRef.current) {
-        clearTimeout(settleTimerRef.current)
-        settleTimerRef.current = null
-      }
+      pauseAll()
     }
   }, [])
 
