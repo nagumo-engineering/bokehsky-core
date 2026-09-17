@@ -116,14 +116,10 @@ function BokehPostShellInner({
     config,
     viewerDid,
     debugShift,
-    nudgeFocusStage,
   } = useBokeh()
-  const {acknowledgeInterest} = useBokehMotionActions()
   const [revealed, setRevealed] = useState(false)
 
   const target = itemToSignalTarget(item)
-  const targetRef = useRef(target)
-  targetRef.current = target
   const penalty = useTargetPenaltyScore(target)
   const stage = penaltyToStage(penalty)
   const prevPenaltyRef = useRef(penalty)
@@ -162,21 +158,7 @@ function BokehPostShellInner({
   /** Reserve space so absolute blur does not sit over PostControls (~48–56px). */
   const controlsClearance = 56
 
-  const showIndicator =
-    Boolean(target.authorDid) && config.showFocusIndicator && !isMine
   const showDebugHud = IS_DEV && config.showDebugHud
-
-  const onStageStep = useCallback(
-    async (delta: 1 | -1) => {
-      const next = targetRef.current
-      if (delta < 0) {
-        setRevealed(true)
-        acknowledgeInterest(next)
-      }
-      await nudgeFocusStage(next, delta)
-    },
-    [acknowledgeInterest, nudgeFocusStage],
-  )
 
   const onDebugContextMenu =
     IS_WEB && showDebugHud
@@ -186,10 +168,10 @@ function BokehPostShellInner({
         }
       : undefined
 
-  const focusBadge = showIndicator ? (
-    <BokehFocusBadge stage={stage} onStep={onStageStep} />
-  ) : null
-
+  /*
+   * Focus badge is not mounted here — hosts place `BokehFocusBadge` under the
+   * avatar column so it does not overlap PostMeta timestamps / menus.
+   */
   const debugHud = showDebugHud ? (
     <BokehDebugHud
       stage={stage}
@@ -247,13 +229,47 @@ function BokehPostShellInner({
           />
         ) : null}
       </View>
-      {focusBadge}
       {debugHud}
     </BokehHost>
   )
 }
 
-function BokehFocusBadge({
+/**
+ * Stage chip + stepper for host layout (typically under the post avatar).
+ * Not absolutely positioned — parent supplies column alignment.
+ */
+export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
+  const {config, viewerDid, nudgeFocusStage} = useBokeh()
+  const {acknowledgeInterest} = useBokehMotionActions()
+  const target = itemToSignalTarget(item)
+  const targetRef = useRef(target)
+  targetRef.current = target
+  const penalty = useTargetPenaltyScore(target)
+  const stage = penaltyToStage(penalty)
+
+  const isMine =
+    item.isAuthor ??
+    Boolean(viewerDid && target.authorDid && target.authorDid === viewerDid)
+  const show =
+    Boolean(target.authorDid) && config.showFocusIndicator && !isMine
+
+  const onStep = useCallback(
+    async (delta: 1 | -1) => {
+      const next = targetRef.current
+      if (delta < 0) {
+        acknowledgeInterest(next)
+      }
+      await nudgeFocusStage(next, delta)
+    },
+    [acknowledgeInterest, nudgeFocusStage],
+  )
+
+  if (!show) return null
+
+  return <BokehFocusBadgeControls stage={stage} onStep={onStep} />
+}
+
+function BokehFocusBadgeControls({
   stage,
   onStep,
 }: {
@@ -457,26 +473,32 @@ const styles = StyleSheet.create({
   },
   mutedText: {flex: 1, fontSize: 14, color: '#64748b'},
   badgeWrap: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
+    marginTop: 4,
     zIndex: 12,
-    alignItems: 'flex-end',
+    alignItems: 'center',
+    width: '100%',
+    position: 'relative',
   },
   badgeChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'center',
+    gap: 3,
     borderRadius: 999,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingVertical: 4,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#cbd5e1',
     backgroundColor: '#fff',
     opacity: 0.92,
+    maxWidth: 42,
   },
   stepper: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
     marginTop: 4,
+    zIndex: 20,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

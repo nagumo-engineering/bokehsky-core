@@ -1,2 +1,2 @@
 export {BokehEngageCapture} from './BokehEngageCapture'
-export {BokehPostShell} from './BokehPostShell'
+export {BokehPostShell, BokehFocusBadge} from './BokehPostShell'
