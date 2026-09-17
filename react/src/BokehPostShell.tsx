@@ -85,6 +85,11 @@ type BokehShellChromeValue = {
   faded: boolean
   /** Stage ≥ 3 and not yet expanded — content replaced by compact bar. */
   collapsed: boolean
+  /**
+   * Penalties not yet hydrated from persistence — hide body to avoid a
+   * clear → blur flash on cold start (session only).
+   */
+  pendingHydration: boolean
   pulsing: boolean
   contentOpacity: number
   contentBlurPx: number
@@ -158,7 +163,7 @@ function BokehPostShellInner({
   target: BokehItemTarget
   children: React.ReactNode
 }) {
-  const {config, viewerDid, debugShift} = useBokeh()
+  const {config, viewerDid, debugShift, ready} = useBokeh()
   const {acknowledgeInterest} = useBokehMotionActions()
   const postUri = item.uri
   const revealed = useSyncExternalStore(
@@ -176,6 +181,11 @@ function BokehPostShellInner({
    * device penalties while logged out.
    */
   const hasSession = Boolean(viewerDid)
+  /*
+   * Until persistence hydrates the penalty store, scores read as 0 (clear).
+   * Hide content for signed-in viewers so cold start never flashes clear → blur.
+   */
+  const pendingHydration = hasSession && !ready
   const stage = hasSession ? penaltyToStage(penalty) : (0 as BokehStage)
   const prevPenaltyRef = useRef(penalty)
   const isDeepRead = useIsDeepReadPending(item.uri)
@@ -214,9 +224,9 @@ function BokehPostShellInner({
    * 1 smoke, 2 fade (masked content + tap-to-reveal),
    * 3 collapsed bar until expand (revealed).
    */
-  const collapsed = stage >= 3 && !revealed
-  const smoked = stage === 1 && !revealed
-  const faded = stage === 2 && !revealed
+  const collapsed = !pendingHydration && stage >= 3 && !revealed
+  const smoked = !pendingHydration && stage === 1 && !revealed
+  const faded = !pendingHydration && stage === 2 && !revealed
   const imageBlurRadius = faded ? 18 : smoked ? 6 : 0
   const overlayIntensity = faded ? 16 : smoked ? 6 : 0
   const contentOpacity = faded ? 0.4 : smoked ? 0.82 : 1
@@ -229,6 +239,7 @@ function BokehPostShellInner({
       smoked,
       faded,
       collapsed,
+      pendingHydration,
       pulsing,
       contentOpacity,
       contentBlurPx,
@@ -243,6 +254,7 @@ function BokehPostShellInner({
       smoked,
       faded,
       collapsed,
+      pendingHydration,
       pulsing,
       contentOpacity,
       contentBlurPx,
@@ -338,6 +350,7 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
     smoked,
     faded,
     collapsed,
+    pendingHydration,
     pulsing,
     contentOpacity,
     contentBlurPx,
@@ -345,6 +358,23 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
     overlayIntensity,
     reveal,
   } = chrome
+
+  /*
+   * Hold layout space but hide pixels until penalties hydrate — avoids a
+   * readable clear flash before stage visuals apply.
+   */
+  if (pendingHydration) {
+    return (
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID="bokeh-post-pending"
+        style={styles.pendingContent}>
+        {children}
+      </View>
+    )
+  }
 
   if (collapsed) {
     return (
@@ -671,17 +701,25 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: '#3b82f6',
   },
+  /*
+   * Theme-agnostic wash (works on light + dark). minHeight 48 meets 44dp+
+   * tap targets; paddingVertical 12 backs that when text wraps short.
+   */
   collapsedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: 48,
     paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#f1f5f9',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#cbd5e1',
+    paddingVertical: 12,
+    marginVertical: 4,
+    borderRadius: 8,
+    backgroundColor: 'rgba(128, 128, 128, 0.08)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(128, 128, 128, 0.22)',
   },
-  mutedText: {flex: 1, fontSize: 14, color: '#64748b'},
+  mutedText: {flex: 1, fontSize: 14, color: 'rgba(100, 116, 139, 1)'},
+  pendingContent: {opacity: 0},
   badgeWrap: {
     marginTop: 4,
     zIndex: 12,

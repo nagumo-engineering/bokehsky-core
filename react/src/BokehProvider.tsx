@@ -234,6 +234,11 @@ export function BokehProvider({
         await persistence.decayPenalties()
         await persistence.cleanupOldEntities()
         if (!cancelled) {
+          /*
+           * Hydrate the in-memory penalty store before flipping `ready`.
+           * Shells hide session content while `!ready` to avoid a clear → blur
+           * flash on the first paint after cold start.
+           */
           await reloadNow()
           setReady(true)
         }
