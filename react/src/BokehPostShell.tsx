@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react'
 import {
   Platform,
@@ -36,6 +37,12 @@ import {
   useTargetPenaltyScore,
 } from './hooks'
 import {useBokehMotionActions} from './motionActions'
+import {
+  clearPostRevealed,
+  isPostRevealed,
+  markPostRevealed,
+  subscribeRevealedCache,
+} from './revealedCache'
 
 type BokehWebHostProps = {
   dataSet?: Record<string, string | number | undefined>
@@ -148,9 +155,14 @@ function BokehPostShellInner({
   target: BokehItemTarget
   children: React.ReactNode
 }) {
-  const {config, viewerDid, debugShift, engageFocus} = useBokeh()
+  const {config, viewerDid, debugShift} = useBokeh()
   const {acknowledgeInterest} = useBokehMotionActions()
-  const [revealed, setRevealed] = useState(false)
+  const postUri = item.uri
+  const revealed = useSyncExternalStore(
+    subscribeRevealedCache,
+    () => isPostRevealed(postUri),
+    () => false,
+  )
 
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
@@ -164,21 +176,24 @@ function BokehPostShellInner({
 
   useEffect(() => {
     if (penalty > prevPenaltyRef.current) {
-      setRevealed(false)
+      clearPostRevealed(postUri)
     }
     prevPenaltyRef.current = penalty
-  }, [penalty])
+  }, [penalty, postUri])
 
+  /*
+   * Temporary view only — never reset penalties (engageFocus). Score stays
+   * until the user explicitly steps − or uses menu "Bring into focus".
+   */
   const clearBlur = useCallback(() => {
-    setRevealed(true)
-  }, [])
+    markPostRevealed(postUri)
+  }, [postUri])
 
   const reveal = useCallback(() => {
     const next = targetRef.current
-    setRevealed(true)
+    markPostRevealed(postUri)
     acknowledgeInterest(next)
-    void engageFocus(next)
-  }, [acknowledgeInterest, engageFocus])
+  }, [acknowledgeInterest, postUri])
 
   const isMine =
     item.isAuthor ??
@@ -343,13 +358,30 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
           children
         )}
       </BokehImageBlurProvider>
-      {overlayIntensity > 0 && IS_NATIVE && NativeBlurView ? (
-        <NativeBlurView
-          intensity={overlayIntensity}
-          tint="default"
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, {zIndex: 1}]}
-        />
+      {overlayIntensity > 0 && IS_NATIVE ? (
+        NativeBlurView ? (
+          <NativeBlurView
+            intensity={overlayIntensity}
+            tint="default"
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, {zIndex: 1}]}
+          />
+        ) : (
+          /*
+           * expo-blur absent: keep readability degradation via a solid dim
+           * layer on top of contentOpacity (already applied on the wrapper).
+           */
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                zIndex: 1,
+                backgroundColor: `rgba(15, 23, 42, ${Math.min(0.55, overlayIntensity / 50)})`,
+              },
+            ]}
+          />
+        )
       ) : null}
     </View>
   )
@@ -370,12 +402,18 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   targetRef.current = target
   const penalty = useTargetPenaltyScore(target)
   const stage = penaltyToStage(penalty)
+  const isSanctuary = useIsProtectedDid(target.authorDid)
 
   const isMine =
     item.isAuthor ??
     Boolean(viewerDid && target.authorDid && target.authorDid === viewerDid)
+  const hasSession = Boolean(viewerDid)
   const show =
-    Boolean(target.authorDid) && config.showFocusIndicator && !isMine
+    Boolean(target.authorDid) &&
+    config.showFocusIndicator &&
+    hasSession &&
+    !isMine &&
+    !isSanctuary
 
   const onStep = useCallback(
     async (delta: 1 | -1) => {
