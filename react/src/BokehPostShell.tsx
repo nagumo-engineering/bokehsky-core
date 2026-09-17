@@ -323,22 +323,6 @@ function BokehFocusBadgeControls({
             style={styles.stepper}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Decrease blur stage"
-              testID="bokeh-stage-minus"
-              disabled={stage <= 0}
-              onPress={() => {
-                suppressBokehEngage()
-                runStep(-1)
-              }}
-              style={[styles.stepBtn, stage <= 0 && styles.disabled]}>
-              <Text style={styles.stepBtnText}>−</Text>
-            </Pressable>
-            <View style={styles.stepCenter}>
-              <Text style={styles.stageLabel}>{`Stage ${stage}`}</Text>
-              <StageDots stage={stage} />
-            </View>
-            <Pressable
-              accessibilityRole="button"
               accessibilityLabel="Increase blur stage"
               testID="bokeh-stage-plus"
               disabled={stage >= 3}
@@ -349,6 +333,22 @@ function BokehFocusBadgeControls({
               style={[styles.stepBtn, stage >= 3 && styles.disabled]}>
               <Text style={styles.stepBtnText}>+</Text>
             </Pressable>
+            <View style={styles.stepCenter}>
+              <Text style={styles.stageLabel}>{stage}</Text>
+              <StageDots stage={stage} vertical />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrease blur stage"
+              testID="bokeh-stage-minus"
+              disabled={stage <= 0}
+              onPress={() => {
+                suppressBokehEngage()
+                runStep(-1)
+              }}
+              style={[styles.stepBtn, stage <= 0 && styles.disabled]}>
+              <Text style={styles.stepBtnText}>−</Text>
+            </Pressable>
           </View>
         )}
       </View>
@@ -356,18 +356,26 @@ function BokehFocusBadgeControls({
   )
 }
 
-function StageDots({stage}: {stage: BokehStage}) {
+function StageDots({
+  stage,
+  vertical = false,
+}: {
+  stage: BokehStage
+  vertical?: boolean
+}) {
   const filled = stage
   return (
-    <View style={styles.dotsRow} accessibilityElementsHidden>
+    <View
+      style={[styles.dotsRow, vertical && styles.dotsCol]}
+      accessibilityElementsHidden>
       {[0, 1, 2].map(i => {
         const active = i < filled
         return (
           <View
             key={i}
             style={{
-              width: 6,
-              height: 6,
+              width: vertical ? 5 : 6,
+              height: vertical ? 5 : 6,
               borderRadius: 3,
               backgroundColor: active ? '#475569' : '#e2e8f0',
             }}
@@ -403,6 +411,8 @@ function BokehDebugHud({
   onPlus: () => void
   onMinus: () => void
 }) {
+  if (!IS_DEV) return null
+
   const flags = [
     isMine ? 'Mine' : null,
     isMutual ? 'Mutual' : null,
@@ -477,7 +487,7 @@ const styles = StyleSheet.create({
     zIndex: 12,
     alignItems: 'center',
     width: '100%',
-    position: 'relative',
+    maxWidth: 42,
   },
   badgeChip: {
     flexDirection: 'row',
@@ -491,44 +501,45 @@ const styles = StyleSheet.create({
     borderColor: '#cbd5e1',
     backgroundColor: '#fff',
     opacity: 0.92,
-    maxWidth: 42,
+    width: 42,
   },
+  /*
+   * Vertical pill in-flow under the avatar chip — no absolute spill into
+   * PostContent / PostControls (fits ~42dp avi column on 360dp devices).
+   */
   stepper: {
-    position: 'absolute',
-    top: '100%',
-    left: 0,
     marginTop: 4,
-    zIndex: 20,
-    flexDirection: 'row',
+    width: 42,
+    flexDirection: 'column',
     alignItems: 'center',
-    gap: 8,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    gap: 4,
+    borderRadius: 21,
+    paddingHorizontal: 4,
+    paddingVertical: 6,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: '#cbd5e1',
     backgroundColor: '#fff',
-    minWidth: 168,
   },
   stepBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#e2e8f0',
   },
-  stepBtnText: {fontSize: 16, fontWeight: '700', lineHeight: 18, color: '#0f172a'},
-  stepCenter: {flex: 1, alignItems: 'center', gap: 2},
-  stageLabel: {fontSize: 12, fontWeight: '700', color: '#0f172a'},
+  stepBtnText: {fontSize: 14, fontWeight: '700', lineHeight: 16, color: '#0f172a'},
+  stepCenter: {alignItems: 'center', gap: 2},
+  stageLabel: {fontSize: 11, fontWeight: '700', color: '#0f172a'},
   disabled: {opacity: 0.35},
   dotsRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
+  dotsCol: {flexDirection: 'column', gap: 2},
   debugWrap: {
     position: 'absolute',
-    top: 36,
-    right: 6,
+    bottom: 4,
+    right: 4,
     zIndex: 20,
-    maxWidth: 220,
+    maxWidth: 200,
   },
   debugPanel: {
     borderRadius: 4,

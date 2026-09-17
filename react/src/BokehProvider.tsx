@@ -42,6 +42,8 @@ const PULSE_MS = 700
 
 type HeavyPenaltyReason = 'mute' | 'block'
 
+const BOKEH_CONTEXT_UNSET = Symbol('bokeh.context.unset')
+
 export type BokehContextValue = {
   ready: boolean
   viewerDid?: string
@@ -59,16 +61,18 @@ export type BokehContextValue = {
   applyPositive: (did: string, reason: PositiveReason) => Promise<void>
   applyMuteBlock: (did: string, reason: HeavyPenaltyReason) => Promise<void>
   resetFocus: (target: SignalTarget) => Promise<void>
-  engageFocus: (target: SignalTarget) => Promise<void>
+  engageFocus: (target: SignalTarget) => Promise<boolean>
   nudgeFocusStage: (
     target: SignalTarget,
     delta: 1 | -1,
   ) => Promise<BokehStage | null>
   debugShift: (did: string, delta: number) => void
   reload: () => Promise<void>
+  /** Present only on the createContext default — never set by Provider. */
+  [BOKEH_CONTEXT_UNSET]?: true
 }
 
-const BokehContext = createContext<BokehContextValue>({
+const defaultBokehContext: BokehContextValue = {
   ready: false,
   config: DEFAULT_BOKEH_CONFIG,
   setPreset: async () => {},
@@ -81,15 +85,32 @@ const BokehContext = createContext<BokehContextValue>({
   applyPositive: async () => {},
   applyMuteBlock: async () => {},
   resetFocus: async () => {},
-  engageFocus: async () => {},
+  engageFocus: async () => false,
   nudgeFocusStage: async () => null,
   debugShift: () => {},
   reload: async () => {},
-})
+  [BOKEH_CONTEXT_UNSET]: true,
+}
+
+const BokehContext = createContext<BokehContextValue>(defaultBokehContext)
 BokehContext.displayName = 'BokehContext'
 
+let warnedMissingBokehProvider = false
+
 export function useBokeh(): BokehContextValue {
-  return useContext(BokehContext)
+  const value = useContext(BokehContext)
+  if (
+    typeof __DEV__ !== 'undefined' &&
+    __DEV__ &&
+    value[BOKEH_CONTEXT_UNSET] &&
+    !warnedMissingBokehProvider
+  ) {
+    warnedMissingBokehProvider = true
+    console.error(
+      '[bokeh] useBokeh() called outside <BokehProvider>. APIs are no-ops.',
+    )
+  }
+  return value
 }
 
 export type BokehProviderProps = {
@@ -333,10 +354,11 @@ export function BokehProvider({
   )
 
   const engageFocus = useCallback(
-    async (target: SignalTarget) => {
-      if (!target.authorDid) return
+    async (target: SignalTarget): Promise<boolean> => {
+      if (!target.authorDid) return false
       clearDebugDelta(target.authorDid)
       await resetFocus(target)
+      return true
     },
     [resetFocus],
   )
