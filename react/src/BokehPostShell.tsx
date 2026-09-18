@@ -458,8 +458,6 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
  */
 export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   const {config, viewerDid, nudgeFocusStage} = useBokeh()
-  const {acknowledgeInterest} = useBokehMotionActions()
-  const chrome = useBokehShellChrome()
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
@@ -478,16 +476,15 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
     !isMine &&
     !isSanctuary
 
+  /*
+   * Stepper only changes stage. Do not markPostRevealed here — that is reserved
+   * for an explicit tap on the collapsed bar or blurred body (temporary clear).
+   */
   const onStep = useCallback(
     async (delta: 1 | -1) => {
-      const next = targetRef.current
-      if (delta < 0) {
-        chrome?.clearBlur()
-        acknowledgeInterest(next)
-      }
-      await nudgeFocusStage(next, delta)
+      await nudgeFocusStage(targetRef.current, delta)
     },
-    [acknowledgeInterest, chrome, nudgeFocusStage],
+    [nudgeFocusStage],
   )
 
   if (!show) return null
