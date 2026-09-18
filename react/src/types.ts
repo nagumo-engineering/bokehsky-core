@@ -30,7 +30,14 @@ export type BokehPersistence = {
     options?: {viewerDid?: string; authorOnly?: boolean},
   ): Promise<boolean>
   applyPositiveSignal(did: string, reason: PositiveReason): Promise<number>
-  removeFromSanctuary(did: string): Promise<void>
+  addToSanctuary(
+    did: string,
+    type?: 'mutual' | 'manual',
+  ): Promise<void>
+  removeFromSanctuary(
+    did: string,
+    onlyType?: 'mutual' | 'manual',
+  ): Promise<void>
   isSanctuary(did: string): Promise<boolean>
   resetPenalty(entityId: string): Promise<void>
   setEntityPenaltyScore(

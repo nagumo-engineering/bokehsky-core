@@ -19,7 +19,11 @@ export function penaltyToStage(penalty: number): BokehStage {
 }
 
 export const PENALTY_WEIGHT = {
-  flick: 3.0,
+  /**
+   * Pass-through skip. Stage 1 floor is 10 — two flicks (~5 each) reach visible
+   * smoke; previously 3.0 required four passes before any stage change.
+   */
+  flick: 5.0,
   quick_exit: 15.0,
   /** Intentional deepen from the post options menu. */
   manual: 15.0,

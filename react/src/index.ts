@@ -9,6 +9,7 @@ export {
   BokehProvider,
   useBokeh,
   type BokehContextValue,
+  type BokehFocusLedgerEntry,
   type BokehProviderProps,
 } from './BokehProvider'
 export {

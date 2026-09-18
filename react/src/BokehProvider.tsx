@@ -11,8 +11,10 @@ import {
   clearAllDebugDeltas,
   clearDebugDelta,
   DEFAULT_BOKEH_CONFIG,
+  expandPenaltyDeltas,
   getTargetPenaltyScore,
   patchDebugDelta,
+  patchPenalties,
   PENALTY_WEIGHT,
   penaltyToStage,
   replacePenalties,
@@ -38,11 +40,18 @@ import type {
 } from './types'
 
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
-const PULSE_MS = 700
+/** Long enough that a quick scroll-back still shows the pulse frame. */
+const PULSE_MS = 1400
 
 type HeavyPenaltyReason = 'mute' | 'block'
 
 const BOKEH_CONTEXT_UNSET = Symbol('bokeh.context.unset')
+
+export type BokehFocusLedgerEntry = {
+  did: string
+  score: number
+  protected: boolean
+}
 
 export type BokehContextValue = {
   ready: boolean
@@ -62,6 +71,14 @@ export type BokehContextValue = {
   applyMuteBlock: (did: string, reason: HeavyPenaltyReason) => Promise<void>
   resetFocus: (target: SignalTarget) => Promise<void>
   engageFocus: (target: SignalTarget) => Promise<boolean>
+  /** Sanctuary protect: block future penalties and clear current blur. */
+  keepInFocus: (target: SignalTarget) => Promise<boolean>
+  /** Remove manual sanctuary protect for this author. */
+  removeKeepInFocus: (did: string) => Promise<boolean>
+  /** DID rows with score > 0 for the Focus Management ledger. */
+  listFocusLedger: () => Promise<BokehFocusLedgerEntry[]>
+  /** Clear one author's persisted penalty score (Stage 0). */
+  resetAuthorPenalty: (did: string) => Promise<boolean>
   nudgeFocusStage: (
     target: SignalTarget,
     delta: 1 | -1,
@@ -86,6 +103,10 @@ const defaultBokehContext: BokehContextValue = {
   applyMuteBlock: async () => {},
   resetFocus: async () => {},
   engageFocus: async () => false,
+  keepInFocus: async () => false,
+  removeKeepInFocus: async () => false,
+  listFocusLedger: async () => [],
+  resetAuthorPenalty: async () => false,
   nudgeFocusStage: async () => null,
   debugShift: () => {},
   reload: async () => {},
@@ -303,19 +324,24 @@ export function BokehProvider({
       ) {
         return false
       }
-      const applied = await persistence.addPenalty(
-        {
-          authorDid: target.authorDid,
-          repostByDid: target.isThreadReply ? undefined : target.repostByDid,
-          domain: target.isThreadReply ? undefined : target.domain,
-          weight: PENALTY_WEIGHT[reason],
-        },
-        {
-          viewerDid,
-          authorOnly: Boolean(target.isThreadReply),
-        },
-      )
+      const penaltyTarget = {
+        authorDid: target.authorDid,
+        repostByDid: target.isThreadReply ? undefined : target.repostByDid,
+        domain: target.isThreadReply ? undefined : target.domain,
+        weight: PENALTY_WEIGHT[reason],
+      }
+      const options = {
+        viewerDid,
+        authorOnly: Boolean(target.isThreadReply),
+      }
+      const applied = await persistence.addPenalty(penaltyTarget, options)
       if (applied) {
+        /*
+         * Optimistic store patch so stage dots / blur advance immediately —
+         * before the coalesced reload — and haptic fires while the gesture
+         * is still in muscle memory (even if the cell already left the viewport).
+         */
+        patchPenalties(expandPenaltyDeltas(penaltyTarget, options))
         flashPenalty(target.postUri)
         await reload()
       }
@@ -366,6 +392,62 @@ export function BokehProvider({
       return true
     },
     [resetFocus],
+  )
+
+  const keepInFocus = useCallback(
+    async (target: SignalTarget): Promise<boolean> => {
+      if (!target.authorDid) return false
+      if (viewerDid && target.authorDid === viewerDid) return false
+      clearDebugDelta(target.authorDid)
+      await persistence.addToSanctuary(target.authorDid, 'manual')
+      await persistence.resetPenalty(target.authorDid)
+      if (target.repostByDid) await persistence.resetPenalty(target.repostByDid)
+      if (target.domain) await persistence.resetPenalty(target.domain)
+      await reload()
+      return true
+    },
+    [viewerDid, reload, persistence],
+  )
+
+  const removeKeepInFocus = useCallback(
+    async (did: string): Promise<boolean> => {
+      if (!did) return false
+      await persistence.removeFromSanctuary(did, 'manual')
+      await reload()
+      return true
+    },
+    [reload, persistence],
+  )
+
+  const listFocusLedger = useCallback(async (): Promise<
+    BokehFocusLedgerEntry[]
+  > => {
+    const [penalties, sanctuary] = await Promise.all([
+      persistence.getAllEntityPenalties(),
+      persistence.listSanctuaryDids(),
+    ])
+    const rows: BokehFocusLedgerEntry[] = []
+    for (const [entityId, score] of penalties) {
+      if (!entityId.startsWith('did:') || !(score > 0)) continue
+      rows.push({
+        did: entityId,
+        score,
+        protected: sanctuary.has(entityId),
+      })
+    }
+    rows.sort((a, b) => b.score - a.score)
+    return rows
+  }, [persistence])
+
+  const resetAuthorPenalty = useCallback(
+    async (did: string): Promise<boolean> => {
+      if (!did) return false
+      clearDebugDelta(did)
+      await persistence.resetPenalty(did)
+      await reload()
+      return true
+    },
+    [reload, persistence],
   )
 
   const nudgeFocusStage = useCallback(
@@ -451,6 +533,10 @@ export function BokehProvider({
       applyMuteBlock,
       resetFocus,
       engageFocus,
+      keepInFocus,
+      removeKeepInFocus,
+      listFocusLedger,
+      resetAuthorPenalty,
       nudgeFocusStage,
       debugShift,
       reload,
@@ -470,6 +556,10 @@ export function BokehProvider({
       applyMuteBlock,
       resetFocus,
       engageFocus,
+      keepInFocus,
+      removeKeepInFocus,
+      listFocusLedger,
+      resetAuthorPenalty,
       nudgeFocusStage,
       debugShift,
       reload,

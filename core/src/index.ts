@@ -55,6 +55,7 @@ export {
   getTargetPenaltyScore,
   patchDebugDelta,
   replacePenalties,
+  patchPenalties,
   replaceSanctuary,
   setDebugDeltas,
   setPenaltyViewerDid,

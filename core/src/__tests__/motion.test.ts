@@ -101,9 +101,11 @@ describe('useMotionSensor physical judgment', () => {
 
     expect(onNegativeSignal).not.toHaveBeenCalled()
 
-    // Before pending commits (2.5s), scroll back up and re-enter.
+    // Before pending commits, scroll back up and re-enter.
     act(() => {
-      jest.advanceTimersByTime(2000)
+      jest.advanceTimersByTime(
+        Math.max(100, DEFAULT_BOKEH_CONFIG.pendingFlickMs - 200),
+      )
     })
     applyVelocity(api, 280, -1.0)
     act(() => {
@@ -121,13 +123,14 @@ describe('useMotionSensor physical judgment', () => {
 
     // Pending flick timer would have fired by now if not cancelled.
     act(() => {
-      jest.advanceTimersByTime(1000)
+      jest.advanceTimersByTime(DEFAULT_BOKEH_CONFIG.pendingFlickMs + 200)
     })
     expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 
-  it('flick: pending candidate commits after 2.5s without return', () => {
+  it('flick: pending candidate commits after pendingFlickMs without return', () => {
     const {api, onNegativeSignal, onDoubleTake} = makeSensor()
+    const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
 
     act(() => {
       api.reportScrollY(200)
@@ -144,7 +147,7 @@ describe('useMotionSensor physical judgment', () => {
     expect(onNegativeSignal).not.toHaveBeenCalled()
 
     act(() => {
-      jest.advanceTimersByTime(2499)
+      jest.advanceTimersByTime(pendingMs - 1)
     })
     expect(onNegativeSignal).not.toHaveBeenCalled()
 

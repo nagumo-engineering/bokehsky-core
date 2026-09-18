@@ -49,6 +49,33 @@ export function replacePenalties(penalties: Map<string, number>) {
   emit()
 }
 
+/**
+ * Optimistic in-memory score bump so stage dots / blur update before the
+ * debounced persistence reload finishes (pass-through feedback).
+ */
+export function patchPenalties(
+  deltas: ReadonlyArray<{entityId: string; delta: number; cap?: number}>,
+) {
+  if (deltas.length === 0) return
+  const next = new Map(state.penalties)
+  let changed = false
+  for (const {entityId, delta, cap} of deltas) {
+    if (!entityId || !Number.isFinite(delta) || delta === 0) continue
+    const uncapped = (next.get(entityId) ?? 0) + delta
+    const value =
+      cap === undefined ? uncapped : Math.min(cap, Math.max(0, uncapped))
+    if (value <= 0) {
+      if (next.delete(entityId)) changed = true
+    } else if (next.get(entityId) !== value) {
+      next.set(entityId, value)
+      changed = true
+    }
+  }
+  if (!changed) return
+  state = {...state, penalties: next}
+  emit()
+}
+
 export function replaceSanctuary(sanctuary: Set<string>) {
   state = {...state, sanctuary}
   emit()
