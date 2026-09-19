@@ -207,8 +207,12 @@ function BokehFeedBridgeInner<T>({
     enabled: motionEnabled,
     params: bokeh.config,
     getStage: target => penaltyToStage(getTargetPenaltyScore(target)),
-    onNegativeSignal: (target, reason) => {
-      void bokeh.applyNegative(target, reason)
+    onNegativeSignal: (target, reason, meta) => {
+      void bokeh.applyNegative(target, reason, {
+        inertial: meta?.inertial,
+        placement: 'edge',
+        sign: 1,
+      })
     },
     onDeepRead: target => {
       if (penaltyToStage(getTargetPenaltyScore(target)) >= 2) return

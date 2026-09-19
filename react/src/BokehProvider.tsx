@@ -31,6 +31,7 @@ import {
   type SignalTarget,
 } from '@bokehsky/core'
 
+import {emitBokehFeedback} from './feedbackEvents'
 import type {
   BokehConfigApi,
   BokehHapticStrength,
@@ -42,6 +43,14 @@ import type {
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
 /** Long enough that a quick scroll-back still shows the pulse frame. */
 const PULSE_MS = 1400
+
+export type BokehFeedbackOptions = {
+  /** Pass-through under high |v| — skip Float, keep haptic when style allows. */
+  inertial?: boolean
+  /** Badge stepper sign; pass-through defaults to +1. */
+  sign?: 1 | -1
+  placement?: 'edge' | 'badge'
+}
 
 type HeavyPenaltyReason = 'mute' | 'block'
 
@@ -66,6 +75,7 @@ export type BokehContextValue = {
   applyNegative: (
     target: SignalTarget,
     reason: NegativeSignalReason,
+    feedback?: BokehFeedbackOptions,
   ) => Promise<boolean>
   applyPositive: (did: string, reason: PositiveReason) => Promise<void>
   applyMuteBlock: (did: string, reason: HeavyPenaltyReason) => Promise<void>
@@ -212,21 +222,40 @@ export function BokehProvider({
     }
   }, [])
 
+  const configRef = useRef(config)
+  configRef.current = config
+
   const flashPenalty = useCallback(
-    (postUri: string) => {
-      const next = new Set<string>(pulseUrisRef.current)
-      next.add(postUri)
-      pulseUrisRef.current = next
-      setPulseUris(next)
-      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
-      pulseTimerRef.current = setTimeout(() => {
-        const cleared = new Set<string>(pulseUrisRef.current)
-        cleared.delete(postUri)
-        pulseUrisRef.current = cleared
-        setPulseUris(cleared)
-        pulseTimerRef.current = null
-      }, PULSE_MS)
-      playHaptic?.('Light')
+    (postUri: string | undefined, options?: BokehFeedbackOptions) => {
+      const style = configRef.current.feedbackStyle
+      if (style === 'off') return
+
+      const placement = options?.placement ?? 'edge'
+      const sign = options?.sign ?? 1
+      const skipFloat = Boolean(options?.inertial && placement === 'edge')
+
+      if (style === 'pulse' && postUri) {
+        const next = new Set<string>(pulseUrisRef.current)
+        next.add(postUri)
+        pulseUrisRef.current = next
+        setPulseUris(next)
+        if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+        pulseTimerRef.current = setTimeout(() => {
+          const cleared = new Set<string>(pulseUrisRef.current)
+          cleared.delete(postUri)
+          pulseUrisRef.current = cleared
+          setPulseUris(cleared)
+          pulseTimerRef.current = null
+        }, PULSE_MS)
+      }
+
+      if (style === 'float' && !skipFloat) {
+        emitBokehFeedback({sign, placement})
+      }
+
+      if (style === 'float' || style === 'pulse' || style === 'haptics') {
+        playHaptic?.('Light')
+      }
     },
     [playHaptic],
   )
@@ -315,7 +344,11 @@ export function BokehProvider({
   }, [])
 
   const applyNegative = useCallback(
-    async (target: SignalTarget, reason: NegativeSignalReason) => {
+    async (
+      target: SignalTarget,
+      reason: NegativeSignalReason,
+      feedback?: BokehFeedbackOptions,
+    ) => {
       if (!target.authorDid || !target.postUri) return false
       if (
         target.isThreadReply &&
@@ -342,7 +375,11 @@ export function BokehProvider({
          * is still in muscle memory (even if the cell already left the viewport).
          */
         patchPenalties(expandPenaltyDeltas(penaltyTarget, options))
-        flashPenalty(target.postUri)
+        flashPenalty(target.postUri, {
+          placement: 'edge',
+          sign: 1,
+          ...feedback,
+        })
         await reload()
       }
       return applied
@@ -477,7 +514,10 @@ export function BokehProvider({
           floor,
         )
       }
-      flashPenalty(target.postUri)
+      flashPenalty(target.postUri, {
+        placement: 'badge',
+        sign: delta,
+      })
       await reload()
       return nextStage
     },

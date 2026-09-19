@@ -6,9 +6,16 @@ export type {
   NegativeSignalReason,
 } from './types'
 export {
+  emitBokehFeedback,
+  subscribeBokehFeedback,
+  type BokehFeedbackEvent,
+  type BokehFeedbackPlacement,
+} from './feedbackEvents'
+export {
   BokehProvider,
   useBokeh,
   type BokehContextValue,
+  type BokehFeedbackOptions,
   type BokehFocusLedgerEntry,
   type BokehProviderProps,
 } from './BokehProvider'

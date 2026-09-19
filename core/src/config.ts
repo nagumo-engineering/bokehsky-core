@@ -28,6 +28,8 @@ export type BokehMotionParams = {
   passThroughDecay: boolean
 }
 
+export type BokehFeedbackStyle = 'float' | 'pulse' | 'haptics' | 'off'
+
 export type BokehUiPrefs = {
   /** Soft stage badge on post cards. */
   showFocusIndicator: boolean
@@ -35,6 +37,11 @@ export type BokehUiPrefs = {
    * DEV-only numeric overlay with ±30 controls. Ignored outside development.
    */
   showDebugHud: boolean
+  /**
+   * Micro-feedback when penalties change: floating +/- , border pulse,
+   * haptics only, or silent.
+   */
+  feedbackStyle: BokehFeedbackStyle
 }
 
 export type BokehConfig = BokehMotionParams &
@@ -51,6 +58,7 @@ export type BokehConfigStored = {
   overrides?: Partial<BokehMotionParams>
   showFocusIndicator?: boolean
   showDebugHud?: boolean
+  feedbackStyle?: BokehFeedbackStyle
 }
 
 const BALANCED_PARAMS: BokehMotionParams = {
@@ -96,6 +104,7 @@ export const DEFAULT_BOKEH_PRESET: BokehPresetId = 'balanced'
 export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   showFocusIndicator: true,
   showDebugHud: false,
+  feedbackStyle: 'float',
 }
 
 export const DEFAULT_BOKEH_CONFIG: BokehConfig = {
@@ -122,6 +131,17 @@ export function isBokehPresetId(value: unknown): value is BokehPresetId {
   )
 }
 
+export function isBokehFeedbackStyle(
+  value: unknown,
+): value is BokehFeedbackStyle {
+  return (
+    value === 'float' ||
+    value === 'pulse' ||
+    value === 'haptics' ||
+    value === 'off'
+  )
+}
+
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
   return {
     showFocusIndicator:
@@ -132,6 +152,9 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
       typeof stored?.showDebugHud === 'boolean'
         ? stored.showDebugHud
         : DEFAULT_BOKEH_UI.showDebugHud,
+    feedbackStyle: isBokehFeedbackStyle(stored?.feedbackStyle)
+      ? stored.feedbackStyle
+      : DEFAULT_BOKEH_UI.feedbackStyle,
   }
 }
 
@@ -190,6 +213,9 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.showDebugHud !== DEFAULT_BOKEH_UI.showDebugHud) {
     stored.showDebugHud = config.showDebugHud
+  }
+  if (config.feedbackStyle !== DEFAULT_BOKEH_UI.feedbackStyle) {
+    stored.feedbackStyle = config.feedbackStyle
   }
   return stored
 }

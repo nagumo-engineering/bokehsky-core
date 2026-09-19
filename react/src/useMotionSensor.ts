@@ -25,9 +25,18 @@ export type MotionSensorApi<T> = {
   acknowledgeInterest: (target: SignalTarget) => void
 }
 
+export type NegativeSignalMeta = {
+  /** True when |scroll velocity| is in the inertia band at commit time. */
+  inertial?: boolean
+}
+
 export type MotionSensorOptions<T> = {
   getTarget: (item: T) => SignalTarget | undefined
-  onNegativeSignal: (target: SignalTarget, reason: NegativeSignalReason) => void
+  onNegativeSignal: (
+    target: SignalTarget,
+    reason: NegativeSignalReason,
+    meta?: NegativeSignalMeta,
+  ) => void
   onDeepRead?: (target: SignalTarget) => void
   onDoubleTake?: (target: SignalTarget) => void
   getStage?: (target: SignalTarget) => BokehStage
@@ -147,7 +156,9 @@ export function useMotionSensor<T>({
   const commitPendingFlick = (target: SignalTarget) => {
     pendingFlickRef.current.delete(target.postUri)
     if (!isLive()) return
-    onNegativeSignalRef.current(target, 'flick')
+    const inertial =
+      absVelocity() >= paramsRef.current.inertiaVelocityPxMs
+    onNegativeSignalRef.current(target, 'flick', {inertial})
   }
 
   const enqueuePendingFlick = (target: SignalTarget) => {

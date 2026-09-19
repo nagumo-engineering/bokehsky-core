@@ -155,7 +155,9 @@ describe('useMotionSensor physical judgment', () => {
       jest.advanceTimersByTime(1)
     })
     expect(onNegativeSignal).toHaveBeenCalledTimes(1)
-    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick')
+    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick', {
+      inertial: false,
+    })
     expect(onDoubleTake).not.toHaveBeenCalled()
   })
 
