@@ -52,6 +52,10 @@ export type BokehUiPrefs = {
    * removal stays on the post menu and Focus Management.
    */
   quickKeepTrigger: BokehQuickKeepTrigger
+  /** One-time Focus badge coach dismissed. */
+  hasSeenBadgeCoach: boolean
+  /** One-time first Stage ≥ 1 blur explanation dismissed. */
+  hasSeenFirstBlur: boolean
 }
 
 export type BokehConfig = BokehMotionParams &
@@ -70,6 +74,8 @@ export type BokehConfigStored = {
   showDebugHud?: boolean
   feedbackStyle?: BokehFeedbackStyle
   quickKeepTrigger?: BokehQuickKeepTrigger
+  hasSeenBadgeCoach?: boolean
+  hasSeenFirstBlur?: boolean
 }
 
 const BALANCED_PARAMS: BokehMotionParams = {
@@ -117,6 +123,8 @@ export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   showDebugHud: false,
   feedbackStyle: 'float',
   quickKeepTrigger: 'badge_longpress',
+  hasSeenBadgeCoach: false,
+  hasSeenFirstBlur: false,
 }
 
 export const DEFAULT_BOKEH_CONFIG: BokehConfig = {
@@ -180,6 +188,14 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
     quickKeepTrigger: isBokehQuickKeepTrigger(stored?.quickKeepTrigger)
       ? stored.quickKeepTrigger
       : DEFAULT_BOKEH_UI.quickKeepTrigger,
+    hasSeenBadgeCoach:
+      typeof stored?.hasSeenBadgeCoach === 'boolean'
+        ? stored.hasSeenBadgeCoach
+        : DEFAULT_BOKEH_UI.hasSeenBadgeCoach,
+    hasSeenFirstBlur:
+      typeof stored?.hasSeenFirstBlur === 'boolean'
+        ? stored.hasSeenFirstBlur
+        : DEFAULT_BOKEH_UI.hasSeenFirstBlur,
   }
 }
 
@@ -244,6 +260,12 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.quickKeepTrigger !== DEFAULT_BOKEH_UI.quickKeepTrigger) {
     stored.quickKeepTrigger = config.quickKeepTrigger
+  }
+  if (config.hasSeenBadgeCoach !== DEFAULT_BOKEH_UI.hasSeenBadgeCoach) {
+    stored.hasSeenBadgeCoach = config.hasSeenBadgeCoach
+  }
+  if (config.hasSeenFirstBlur !== DEFAULT_BOKEH_UI.hasSeenFirstBlur) {
+    stored.hasSeenFirstBlur = config.hasSeenFirstBlur
   }
   return stored
 }

@@ -15,6 +15,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
   type ViewProps,
   type ViewStyle,
@@ -42,6 +43,43 @@ import {
   markPostRevealed,
   subscribeRevealedCache,
 } from './revealedCache'
+
+/**
+ * Portable shell cannot import host ALF. Mirror contrast tokens via color scheme
+ * so light / dark (and typical dim) stay readable without hardcoded light-only whites.
+ */
+function useBokehChromeColors() {
+  const dark = useColorScheme() === 'dark'
+  return useMemo(
+    () =>
+      dark
+        ? {
+            surface: '#1e293b',
+            surfaceMuted: '#334155',
+            border: '#475569',
+            text: '#f8fafc',
+            textMuted: '#94a3b8',
+            dotActive: '#e2e8f0',
+            dotIdle: '#475569',
+            pulse: '#60a5fa',
+            collapsedBg: 'rgba(148, 163, 184, 0.12)',
+            collapsedBorder: 'rgba(148, 163, 184, 0.28)',
+          }
+        : {
+            surface: '#ffffff',
+            surfaceMuted: '#e2e8f0',
+            border: '#cbd5e1',
+            text: '#0f172a',
+            textMuted: '#64748b',
+            dotActive: '#475569',
+            dotIdle: '#e2e8f0',
+            pulse: '#3b82f6',
+            collapsedBg: 'rgba(128, 128, 128, 0.08)',
+            collapsedBorder: 'rgba(128, 128, 128, 0.22)',
+          },
+    [dark],
+  )
+}
 
 type BokehWebHostProps = {
   dataSet?: Record<string, string | number | undefined>
@@ -165,6 +203,7 @@ function BokehPostShellInner({
 }) {
   const {config, viewerDid, debugShift, ready} = useBokeh()
   const {acknowledgeInterest} = useBokehMotionActions()
+  const colors = useBokehChromeColors()
   const postUri = item.uri
   const revealed = useSyncExternalStore(
     subscribeRevealedCache,
@@ -316,7 +355,13 @@ function BokehPostShellInner({
         <View
           pointerEvents="box-none"
           testID={`bokeh-post-stage-${stage}`}
-          style={[styles.overflowHidden, pulsing && styles.pulseBorder]}>
+          style={[
+            styles.overflowHidden,
+            pulsing && {
+              borderLeftWidth: 3,
+              borderLeftColor: colors.pulse,
+            },
+          ]}>
           {children}
         </View>
         {debugHud}
@@ -332,6 +377,7 @@ function BokehPostShellInner({
  */
 export function BokehPostContent({children}: {children: React.ReactNode}) {
   const chrome = useBokehShellChrome()
+  const colors = useBokehChromeColors()
   if (!chrome) {
     if (
       typeof __DEV__ !== 'undefined' &&
@@ -386,8 +432,18 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
           ;(e as {stopPropagation?: () => void})?.stopPropagation?.()
           reveal()
         }}
-        style={[styles.collapsedRow, pulsing && styles.pulseBorder]}>
-        <Text style={styles.mutedText}>Reduced post (tap to expand)</Text>
+        style={({pressed}) => [
+          styles.collapsedRow,
+          {
+            backgroundColor: colors.collapsedBg,
+            borderColor: colors.collapsedBorder,
+            opacity: pressed ? 0.7 : 1,
+          },
+          pulsing && {borderLeftWidth: 3, borderLeftColor: colors.pulse},
+        ]}>
+        <Text style={[styles.mutedText, {color: colors.textMuted}]}>
+          Reduced post (tap to expand)
+        </Text>
       </Pressable>
     )
   }
@@ -514,6 +570,7 @@ function BokehFocusBadgeControls({
   enableLongPressKeep: boolean
   onQuickKeep: () => void | Promise<void>
 }) {
+  const colors = useBokehChromeColors()
   const [open, setOpen] = useState(false)
   const busyRef = useRef(false)
   const keepBusyRef = useRef(false)
@@ -550,6 +607,11 @@ function BokehFocusBadgeControls({
       ? ({dataSet: {bokehIgnoreEngage: '1'}} as Record<string, unknown>)
       : undefined
 
+  const surfaceBorder = {
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  }
+
   return (
     <View pointerEvents="box-none" style={styles.badgeWrap}>
       <View
@@ -580,8 +642,12 @@ function BokehFocusBadgeControls({
                 }
               : undefined
           }
-          style={styles.badgeChip}>
-          <StageDots stage={stage} />
+          style={({pressed}) => [
+            styles.badgeChip,
+            surfaceBorder,
+            {opacity: pressed ? 0.7 : 0.92},
+          ]}>
+          <StageDots stage={stage} colors={colors} />
         </Pressable>
         {open && (
           <View
@@ -589,7 +655,7 @@ function BokehFocusBadgeControls({
             {...({
               onTouchStart: () => suppressBokehEngage(),
             } as Record<string, unknown>)}
-            style={styles.stepper}>
+            style={[styles.stepper, surfaceBorder]}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Increase blur stage"
@@ -599,12 +665,19 @@ function BokehFocusBadgeControls({
                 suppressBokehEngage()
                 runStep(1)
               }}
-              style={[styles.stepBtn, stage >= 3 && styles.disabled]}>
-              <Text style={styles.stepBtnText}>+</Text>
+              style={({pressed}) => [
+                styles.stepBtn,
+                {backgroundColor: colors.surfaceMuted},
+                stage >= 3 && styles.disabled,
+                pressed && stage < 3 && {opacity: 0.7},
+              ]}>
+              <Text style={[styles.stepBtnText, {color: colors.text}]}>+</Text>
             </Pressable>
             <View style={styles.stepCenter}>
-              <Text style={styles.stageLabel}>{stage}</Text>
-              <StageDots stage={stage} vertical />
+              <Text style={[styles.stageLabel, {color: colors.text}]}>
+                {stage}
+              </Text>
+              <StageDots stage={stage} vertical colors={colors} />
             </View>
             <Pressable
               accessibilityRole="button"
@@ -615,8 +688,13 @@ function BokehFocusBadgeControls({
                 suppressBokehEngage()
                 runStep(-1)
               }}
-              style={[styles.stepBtn, stage <= 0 && styles.disabled]}>
-              <Text style={styles.stepBtnText}>−</Text>
+              style={({pressed}) => [
+                styles.stepBtn,
+                {backgroundColor: colors.surfaceMuted},
+                stage <= 0 && styles.disabled,
+                pressed && stage > 0 && {opacity: 0.7},
+              ]}>
+              <Text style={[styles.stepBtnText, {color: colors.text}]}>−</Text>
             </Pressable>
           </View>
         )}
@@ -628,9 +706,11 @@ function BokehFocusBadgeControls({
 function StageDots({
   stage,
   vertical = false,
+  colors,
 }: {
   stage: BokehStage
   vertical?: boolean
+  colors: ReturnType<typeof useBokehChromeColors>
 }) {
   const filled = stage
   return (
@@ -646,7 +726,7 @@ function StageDots({
               width: vertical ? 5 : 6,
               height: vertical ? 5 : 6,
               borderRadius: 3,
-              backgroundColor: active ? '#475569' : '#e2e8f0',
+              backgroundColor: active ? colors.dotActive : colors.dotIdle,
             }}
           />
         )
@@ -738,11 +818,10 @@ const styles = StyleSheet.create({
   overflowHidden: {overflow: 'hidden'},
   pulseBorder: {
     borderLeftWidth: 3,
-    borderLeftColor: '#3b82f6',
   },
   /*
-   * Theme-agnostic wash (works on light + dark). minHeight 48 meets 44dp+
-   * tap targets; paddingVertical 12 backs that when text wraps short.
+   * Theme-agnostic wash; colors applied at render via useBokehChromeColors.
+   * minHeight 48 meets 44dp+ tap targets.
    */
   collapsedRow: {
     flexDirection: 'row',
@@ -753,11 +832,9 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     marginVertical: 4,
     borderRadius: 8,
-    backgroundColor: 'rgba(128, 128, 128, 0.08)',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(128, 128, 128, 0.22)',
   },
-  mutedText: {flex: 1, fontSize: 14, color: 'rgba(100, 116, 139, 1)'},
+  mutedText: {flex: 1, fontSize: 14},
   pendingContent: {opacity: 0},
   badgeWrap: {
     marginTop: 4,
@@ -775,9 +852,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 4,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#fff',
-    opacity: 0.92,
     width: 42,
   },
   /*
@@ -794,8 +868,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     paddingVertical: 6,
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#cbd5e1',
-    backgroundColor: '#fff',
   },
   stepBtn: {
     width: 28,
@@ -803,11 +875,10 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#e2e8f0',
   },
-  stepBtnText: {fontSize: 14, fontWeight: '700', lineHeight: 16, color: '#0f172a'},
+  stepBtnText: {fontSize: 14, fontWeight: '700', lineHeight: 16},
   stepCenter: {alignItems: 'center', gap: 2},
-  stageLabel: {fontSize: 11, fontWeight: '700', color: '#0f172a'},
+  stageLabel: {fontSize: 11, fontWeight: '700'},
   disabled: {opacity: 0.35},
   dotsRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
   dotsCol: {flexDirection: 'column', gap: 2},

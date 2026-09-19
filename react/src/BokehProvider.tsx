@@ -251,9 +251,9 @@ export function BokehProvider({
       const placement = options?.placement ?? 'edge'
       const sign = options?.sign ?? 1
       const kind = options?.kind ?? 'step'
-      const skipFloat = Boolean(options?.inertial && placement === 'edge')
+      const skipFeedback = Boolean(options?.inertial && placement === 'edge')
 
-      if (kind === 'step' && style === 'pulse' && postUri) {
+      if (kind === 'step' && style === 'pulse' && postUri && !skipFeedback) {
         const next = new Set<string>(pulseUrisRef.current)
         next.add(postUri)
         pulseUrisRef.current = next
@@ -268,11 +268,14 @@ export function BokehProvider({
         }, PULSE_MS)
       }
 
-      if (style === 'float' && !skipFloat) {
+      if (style === 'float' && !skipFeedback) {
         emitBokehFeedback({sign, placement, kind})
       }
 
-      if (style === 'float' || style === 'pulse' || style === 'haptics') {
+      if (
+        !skipFeedback &&
+        (style === 'float' || style === 'pulse' || style === 'haptics')
+      ) {
         playHaptic?.('Light')
       }
     },
