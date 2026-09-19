@@ -457,7 +457,7 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
  * Not absolutely positioned — parent supplies column alignment.
  */
 export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
-  const {config, viewerDid, nudgeFocusStage} = useBokeh()
+  const {config, viewerDid, nudgeFocusStage, keepInFocus} = useBokeh()
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
@@ -487,20 +487,36 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
     [nudgeFocusStage],
   )
 
+  const onQuickKeep = useCallback(async () => {
+    await keepInFocus(targetRef.current)
+  }, [keepInFocus])
+
   if (!show) return null
 
-  return <BokehFocusBadgeControls stage={stage} onStep={onStep} />
+  return (
+    <BokehFocusBadgeControls
+      stage={stage}
+      onStep={onStep}
+      enableLongPressKeep={config.quickKeepTrigger === 'badge_longpress'}
+      onQuickKeep={onQuickKeep}
+    />
+  )
 }
 
 function BokehFocusBadgeControls({
   stage,
   onStep,
+  enableLongPressKeep,
+  onQuickKeep,
 }: {
   stage: BokehStage
   onStep: (delta: 1 | -1) => void | Promise<void>
+  enableLongPressKeep: boolean
+  onQuickKeep: () => void | Promise<void>
 }) {
   const [open, setOpen] = useState(false)
   const busyRef = useRef(false)
+  const keepBusyRef = useRef(false)
 
   const runStep = (delta: 1 | -1) => {
     if (busyRef.current) return
@@ -512,6 +528,19 @@ function BokehFocusBadgeControls({
         await onStep(delta)
       } finally {
         busyRef.current = false
+      }
+    })()
+  }
+
+  const runQuickKeep = () => {
+    if (!enableLongPressKeep || keepBusyRef.current) return
+    keepBusyRef.current = true
+    setOpen(false)
+    void (async () => {
+      try {
+        await onQuickKeep()
+      } finally {
+        keepBusyRef.current = false
       }
     })()
   }
@@ -532,12 +561,25 @@ function BokehFocusBadgeControls({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Depth of field stage ${stage}`}
-          accessibilityHint="Opens stage stepper"
+          accessibilityHint={
+            enableLongPressKeep
+              ? 'Opens stage stepper. Long press to keep author in focus'
+              : 'Opens stage stepper'
+          }
           testID="bokeh-focus-badge"
+          delayLongPress={400}
           onPress={() => {
             suppressBokehEngage()
             setOpen((value: boolean) => !value)
           }}
+          onLongPress={
+            enableLongPressKeep
+              ? () => {
+                  suppressBokehEngage()
+                  runQuickKeep()
+                }
+              : undefined
+          }
           style={styles.badgeChip}>
           <StageDots stage={stage} />
         </Pressable>

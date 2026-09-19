@@ -5,11 +5,15 @@
 
 export type BokehFeedbackPlacement = 'edge' | 'badge'
 
+export type BokehFeedbackKind = 'step' | 'keep'
+
 export type BokehFeedbackEvent = {
   id: number
-  /** +1 deepen / pass-through, -1 focus step down. */
+  /** +1 deepen / pass-through / keep, -1 focus step down. */
   sign: 1 | -1
   placement: BokehFeedbackPlacement
+  /** Visual glyph: stage stepper +/- or Keep shield. Defaults to step. */
+  kind: BokehFeedbackKind
   /** Optional screen/local coords for badge-adjacent float. */
   x?: number
   y?: number
@@ -21,12 +25,15 @@ let seq = 0
 const listeners = new Set<Listener>()
 
 export function emitBokehFeedback(
-  partial: Omit<BokehFeedbackEvent, 'id'>,
+  partial: Omit<BokehFeedbackEvent, 'id' | 'kind'> & {
+    kind?: BokehFeedbackKind
+  },
 ): BokehFeedbackEvent {
   const event: BokehFeedbackEvent = {
     id: ++seq,
     sign: partial.sign,
     placement: partial.placement,
+    kind: partial.kind ?? 'step',
     x: partial.x,
     y: partial.y,
   }

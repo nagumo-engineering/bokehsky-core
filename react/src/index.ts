@@ -9,6 +9,7 @@ export {
   emitBokehFeedback,
   subscribeBokehFeedback,
   type BokehFeedbackEvent,
+  type BokehFeedbackKind,
   type BokehFeedbackPlacement,
 } from './feedbackEvents'
 export {

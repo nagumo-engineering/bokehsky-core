@@ -30,6 +30,11 @@ export type BokehMotionParams = {
 
 export type BokehFeedbackStyle = 'float' | 'pulse' | 'haptics' | 'off'
 
+export type BokehQuickKeepTrigger =
+  | 'badge_longpress'
+  | 'action_button'
+  | 'off'
+
 export type BokehUiPrefs = {
   /** Soft stage badge on post cards. */
   showFocusIndicator: boolean
@@ -42,6 +47,11 @@ export type BokehUiPrefs = {
    * haptics only, or silent.
    */
   feedbackStyle: BokehFeedbackStyle
+  /**
+   * One-tap / long-press Keep in focus shortcut. Protection ON only;
+   * removal stays on the post menu and Focus Management.
+   */
+  quickKeepTrigger: BokehQuickKeepTrigger
 }
 
 export type BokehConfig = BokehMotionParams &
@@ -59,6 +69,7 @@ export type BokehConfigStored = {
   showFocusIndicator?: boolean
   showDebugHud?: boolean
   feedbackStyle?: BokehFeedbackStyle
+  quickKeepTrigger?: BokehQuickKeepTrigger
 }
 
 const BALANCED_PARAMS: BokehMotionParams = {
@@ -105,6 +116,7 @@ export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   showFocusIndicator: true,
   showDebugHud: false,
   feedbackStyle: 'float',
+  quickKeepTrigger: 'badge_longpress',
 }
 
 export const DEFAULT_BOKEH_CONFIG: BokehConfig = {
@@ -142,6 +154,16 @@ export function isBokehFeedbackStyle(
   )
 }
 
+export function isBokehQuickKeepTrigger(
+  value: unknown,
+): value is BokehQuickKeepTrigger {
+  return (
+    value === 'badge_longpress' ||
+    value === 'action_button' ||
+    value === 'off'
+  )
+}
+
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
   return {
     showFocusIndicator:
@@ -155,6 +177,9 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
     feedbackStyle: isBokehFeedbackStyle(stored?.feedbackStyle)
       ? stored.feedbackStyle
       : DEFAULT_BOKEH_UI.feedbackStyle,
+    quickKeepTrigger: isBokehQuickKeepTrigger(stored?.quickKeepTrigger)
+      ? stored.quickKeepTrigger
+      : DEFAULT_BOKEH_UI.quickKeepTrigger,
   }
 }
 
@@ -216,6 +241,9 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.feedbackStyle !== DEFAULT_BOKEH_UI.feedbackStyle) {
     stored.feedbackStyle = config.feedbackStyle
+  }
+  if (config.quickKeepTrigger !== DEFAULT_BOKEH_UI.quickKeepTrigger) {
+    stored.quickKeepTrigger = config.quickKeepTrigger
   }
   return stored
 }

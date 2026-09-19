@@ -5,6 +5,7 @@ export {
   DEFAULT_BOKEH_UI,
   isBokehFeedbackStyle,
   isBokehPresetId,
+  isBokehQuickKeepTrigger,
   resolveBokehConfig,
   sanitizeOverrides,
   toStoredBokehConfig,
@@ -13,6 +14,7 @@ export {
   type BokehFeedbackStyle,
   type BokehMotionParams,
   type BokehPresetId,
+  type BokehQuickKeepTrigger,
   type BokehUiPrefs,
 } from './config'
 

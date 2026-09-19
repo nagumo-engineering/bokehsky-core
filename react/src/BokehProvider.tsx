@@ -50,6 +50,8 @@ export type BokehFeedbackOptions = {
   /** Badge stepper sign; pass-through defaults to +1. */
   sign?: 1 | -1
   placement?: 'edge' | 'badge'
+  /** Keep shield float vs stage +/- . Defaults to step. */
+  kind?: 'step' | 'keep'
 }
 
 type HeavyPenaltyReason = 'mute' | 'block'
@@ -232,9 +234,10 @@ export function BokehProvider({
 
       const placement = options?.placement ?? 'edge'
       const sign = options?.sign ?? 1
+      const kind = options?.kind ?? 'step'
       const skipFloat = Boolean(options?.inertial && placement === 'edge')
 
-      if (style === 'pulse' && postUri) {
+      if (kind === 'step' && style === 'pulse' && postUri) {
         const next = new Set<string>(pulseUrisRef.current)
         next.add(postUri)
         pulseUrisRef.current = next
@@ -250,7 +253,7 @@ export function BokehProvider({
       }
 
       if (style === 'float' && !skipFloat) {
-        emitBokehFeedback({sign, placement})
+        emitBokehFeedback({sign, placement, kind})
       }
 
       if (style === 'float' || style === 'pulse' || style === 'haptics') {
@@ -440,10 +443,15 @@ export function BokehProvider({
       await persistence.resetPenalty(target.authorDid)
       if (target.repostByDid) await persistence.resetPenalty(target.repostByDid)
       if (target.domain) await persistence.resetPenalty(target.domain)
+      flashPenalty(target.postUri, {
+        kind: 'keep',
+        placement: 'badge',
+        sign: 1,
+      })
       await reload()
       return true
     },
-    [viewerDid, reload, persistence],
+    [viewerDid, flashPenalty, reload, persistence],
   )
 
   const removeKeepInFocus = useCallback(
