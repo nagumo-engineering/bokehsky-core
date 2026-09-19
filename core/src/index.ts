@@ -60,6 +60,8 @@ export {
   patchDebugDelta,
   replacePenalties,
   patchPenalties,
+  patchSanctuaryAdd,
+  patchSanctuaryRemove,
   replaceSanctuary,
   setDebugDeltas,
   setPenaltyViewerDid,

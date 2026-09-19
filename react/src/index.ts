@@ -22,6 +22,7 @@ export {
   type BokehContextValue,
   type BokehFeedbackOptions,
   type BokehFocusLedgerEntry,
+  type BokehKeepOptions,
   type BokehProviderProps,
 } from './BokehProvider'
 export {

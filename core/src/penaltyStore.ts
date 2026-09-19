@@ -81,6 +81,25 @@ export function replaceSanctuary(sanctuary: Set<string>) {
   emit()
 }
 
+/**
+ * Optimistic sanctuary membership so Keep / Remove update badges before reload.
+ */
+export function patchSanctuaryAdd(did: string) {
+  if (!did || state.sanctuary.has(did)) return
+  const next = new Set(state.sanctuary)
+  next.add(did)
+  state = {...state, sanctuary: next}
+  emit()
+}
+
+export function patchSanctuaryRemove(did: string) {
+  if (!did || !state.sanctuary.has(did)) return
+  const next = new Set(state.sanctuary)
+  next.delete(did)
+  state = {...state, sanctuary: next}
+  emit()
+}
+
 export function setPulseUris(pulseUris: Set<string>) {
   state = {...state, pulseUris}
   emit()

@@ -488,7 +488,7 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   )
 
   const onQuickKeep = useCallback(async () => {
-    await keepInFocus(targetRef.current)
+    await keepInFocus(targetRef.current, {reportError: true})
   }, [keepInFocus])
 
   if (!show) return null

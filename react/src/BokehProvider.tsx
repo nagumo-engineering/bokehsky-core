@@ -15,6 +15,8 @@ import {
   getTargetPenaltyScore,
   patchDebugDelta,
   patchPenalties,
+  patchSanctuaryAdd,
+  patchSanctuaryRemove,
   PENALTY_WEIGHT,
   penaltyToStage,
   replacePenalties,
@@ -54,6 +56,11 @@ export type BokehFeedbackOptions = {
   kind?: 'step' | 'keep'
 }
 
+export type BokehKeepOptions = {
+  /** When true, host `onActionError` is invoked if Keep/Remove fails. */
+  reportError?: boolean
+}
+
 type HeavyPenaltyReason = 'mute' | 'block'
 
 const BOKEH_CONTEXT_UNSET = Symbol('bokeh.context.unset')
@@ -84,9 +91,15 @@ export type BokehContextValue = {
   resetFocus: (target: SignalTarget) => Promise<void>
   engageFocus: (target: SignalTarget) => Promise<boolean>
   /** Sanctuary protect: block future penalties and clear current blur. */
-  keepInFocus: (target: SignalTarget) => Promise<boolean>
+  keepInFocus: (
+    target: SignalTarget,
+    options?: BokehKeepOptions,
+  ) => Promise<boolean>
   /** Remove manual sanctuary protect for this author. */
-  removeKeepInFocus: (did: string) => Promise<boolean>
+  removeKeepInFocus: (
+    did: string,
+    options?: BokehKeepOptions,
+  ) => Promise<boolean>
   /** DID rows with score > 0 for the Focus Management ledger. */
   listFocusLedger: () => Promise<BokehFocusLedgerEntry[]>
   /** Clear one author's persisted penalty score (Stage 0). */
@@ -158,6 +171,8 @@ export type BokehProviderProps = {
    */
   syncSanctuary?: (viewerDid: string) => Promise<void>
   logger?: BokehLogger
+  /** Host UI for portable Keep failures (e.g. Toast). */
+  onActionError?: (action: 'keep_in_focus' | 'remove_keep_in_focus') => void
 }
 
 export function BokehProvider({
@@ -168,6 +183,7 @@ export function BokehProvider({
   playHaptic,
   syncSanctuary,
   logger,
+  onActionError,
 }: BokehProviderProps) {
   const [ready, setReady] = useState(false)
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
@@ -435,33 +451,67 @@ export function BokehProvider({
   )
 
   const keepInFocus = useCallback(
-    async (target: SignalTarget): Promise<boolean> => {
+    async (
+      target: SignalTarget,
+      options?: BokehKeepOptions,
+    ): Promise<boolean> => {
       if (!target.authorDid) return false
       if (viewerDid && target.authorDid === viewerDid) return false
-      clearDebugDelta(target.authorDid)
-      await persistence.addToSanctuary(target.authorDid, 'manual')
-      await persistence.resetPenalty(target.authorDid)
-      if (target.repostByDid) await persistence.resetPenalty(target.repostByDid)
-      if (target.domain) await persistence.resetPenalty(target.domain)
+      try {
+        clearDebugDelta(target.authorDid)
+        await persistence.addToSanctuary(target.authorDid, 'manual')
+        await persistence.resetPenalty(target.authorDid)
+        if (target.repostByDid) {
+          await persistence.resetPenalty(target.repostByDid)
+        }
+        if (target.domain) await persistence.resetPenalty(target.domain)
+      } catch (e) {
+        logger?.warn('bokeh: keepInFocus failed', {message: String(e)})
+        if (options?.reportError) onActionError?.('keep_in_focus')
+        return false
+      }
+      /*
+       * Optimistic sanctuary membership so badges / blur / action-bar Keep
+       * hide before the coalesced reload finishes. Flash only after persist
+       * succeeded so we never show a shield for a failed Keep.
+       */
+      patchSanctuaryAdd(target.authorDid)
       flashPenalty(target.postUri, {
         kind: 'keep',
         placement: 'badge',
         sign: 1,
       })
-      await reload()
+      try {
+        await reload()
+      } catch (e) {
+        logger?.warn('bokeh: keepInFocus reload failed', {message: String(e)})
+      }
       return true
     },
-    [viewerDid, flashPenalty, reload, persistence],
+    [viewerDid, flashPenalty, reload, persistence, logger, onActionError],
   )
 
   const removeKeepInFocus = useCallback(
-    async (did: string): Promise<boolean> => {
+    async (did: string, options?: BokehKeepOptions): Promise<boolean> => {
       if (!did) return false
-      await persistence.removeFromSanctuary(did, 'manual')
-      await reload()
+      try {
+        await persistence.removeFromSanctuary(did, 'manual')
+      } catch (e) {
+        logger?.warn('bokeh: removeKeepInFocus failed', {message: String(e)})
+        if (options?.reportError) onActionError?.('remove_keep_in_focus')
+        return false
+      }
+      patchSanctuaryRemove(did)
+      try {
+        await reload()
+      } catch (e) {
+        logger?.warn('bokeh: removeKeepInFocus reload failed', {
+          message: String(e),
+        })
+      }
       return true
     },
-    [reload, persistence],
+    [reload, persistence, logger, onActionError],
   )
 
   const listFocusLedger = useCallback(async (): Promise<
