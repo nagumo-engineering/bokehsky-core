@@ -11,6 +11,7 @@ import {act, renderHook} from '@testing-library/react-native'
 import {DEFAULT_BOKEH_CONFIG, type SignalTarget} from '@bokehsky/core'
 
 import {
+  acknowledgeBokehInterest,
   useMotionSensor,
   type MotionSensorApi,
 } from '@bokehsky/react'
@@ -159,6 +160,31 @@ describe('useMotionSensor physical judgment', () => {
       inertial: false,
     })
     expect(onDoubleTake).not.toHaveBeenCalled()
+  })
+
+  it('flick: acknowledgeBokehInterest cancels pending before commit', () => {
+    const {api, onNegativeSignal} = makeSensor()
+    const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 2.0)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    act(() => {
+      acknowledgeBokehInterest(TARGET)
+    })
+    act(() => {
+      jest.advanceTimersByTime(pendingMs + 200)
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 
   it('deep_read: fires after 3s centered dwell on Stage 0/1 only', () => {

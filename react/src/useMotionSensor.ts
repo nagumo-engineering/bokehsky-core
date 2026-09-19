@@ -9,6 +9,8 @@ import {
   type SignalTarget,
 } from '@bokehsky/core'
 
+import {registerBokehInterestHandler} from './interestEvents'
+
 export type {BokehStage, MotionHudState}
 
 export type NegativeSignalReason = 'flick' | 'quick_exit' | 'manual'
@@ -322,6 +324,15 @@ export function useMotionSensor<T>({
   const markDetailOpened = (target: SignalTarget) => {
     acknowledgeInterest(target)
   }
+
+  const acknowledgeInterestRef = useRef(acknowledgeInterest)
+  acknowledgeInterestRef.current = acknowledgeInterest
+
+  useEffect(() => {
+    return registerBokehInterestHandler(target => {
+      acknowledgeInterestRef.current(target)
+    })
+  }, [])
 
   const pauseAll = () => {
     pausedRef.current = true

@@ -20,6 +20,7 @@ import {
 } from '@bokehsky/core'
 
 import {useBokeh} from './BokehProvider'
+import {acknowledgeBokehInterest} from './interestEvents'
 import {BokehMotionActionsProvider} from './motionActions'
 import {
   useMotionSensor,
@@ -40,8 +41,12 @@ type BokehMotionValue = {
 }
 
 const defaultMotionValue: BokehMotionValue = {
-  markDetailOpened: () => {},
-  acknowledgeInterest: () => {},
+  markDetailOpened: target => {
+    acknowledgeBokehInterest(target)
+  },
+  acknowledgeInterest: target => {
+    acknowledgeBokehInterest(target)
+  },
   onItemVisibilityChange: () => {},
   [MOTION_CONTEXT_UNSET]: true,
 }

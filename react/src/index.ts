@@ -13,6 +13,10 @@ export {
   type BokehFeedbackPlacement,
 } from './feedbackEvents'
 export {
+  acknowledgeBokehInterest,
+  registerBokehInterestHandler,
+} from './interestEvents'
+export {
   BokehProvider,
   useBokeh,
   type BokehContextValue,

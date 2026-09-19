@@ -1,6 +1,8 @@
 import {createContext, useContext} from 'react'
 import {type SignalTarget} from '@bokehsky/core'
 
+import {acknowledgeBokehInterest} from './interestEvents'
+
 export type BokehMotionActions = {
   acknowledgeInterest: (target: SignalTarget) => void
 }
@@ -12,7 +14,9 @@ type BokehMotionActionsValue = BokehMotionActions & {
 }
 
 const noopActions: BokehMotionActionsValue = {
-  acknowledgeInterest: () => {},
+  acknowledgeInterest: target => {
+    acknowledgeBokehInterest(target)
+  },
   [MOTION_ACTIONS_UNSET]: true,
 }
 
