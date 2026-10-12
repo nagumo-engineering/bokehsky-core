@@ -22,9 +22,7 @@ import {
   patchPinnedRemove,
   patchSanctuaryAdd,
   patchSanctuaryRemove,
-  PENALTY_WEIGHT,
   penaltyToStage,
-  POSITIVE_WEIGHT,
   replacePenalties,
   replacePinnedPosts,
   replaceSanctuary,
@@ -32,6 +30,7 @@ import {
   setPulseUris,
   STAGE_PENALTY_FLOOR,
   type BokehConfig,
+  type BokehCustomWeights,
   type BokehMotionParams,
   type BokehPenaltyEvent,
   type BokehPresetId,
@@ -99,6 +98,10 @@ export type BokehContextValue = {
   setPreset: (preset: BokehPresetId) => Promise<void>
   setConfigOverrides: (overrides: Partial<BokehMotionParams>) => Promise<void>
   setUiPrefs: (prefs: Partial<BokehUiPrefs>) => Promise<void>
+  setWeights: (
+    weights: BokehCustomWeights,
+    options?: {replace?: boolean},
+  ) => Promise<void>
   resetConfig: () => Promise<boolean>
   resetPenalties: () => Promise<boolean>
   penaltyFor: (target: SignalTarget) => number
@@ -159,6 +162,7 @@ const defaultBokehContext: BokehContextValue = {
   setPreset: async () => {},
   setConfigOverrides: async () => {},
   setUiPrefs: async () => {},
+  setWeights: async () => {},
   resetConfig: async () => false,
   resetPenalties: async () => false,
   penaltyFor: () => 0,
@@ -521,11 +525,12 @@ export function BokehProvider({
       ) {
         return false
       }
+      const weight = config.weights.penalty[reason]
       const penaltyTarget = {
         authorDid: target.authorDid,
         repostByDid: target.isThreadReply ? undefined : target.repostByDid,
         domain: target.isThreadReply ? undefined : target.domain,
-        weight: PENALTY_WEIGHT[reason],
+        weight,
       }
       const options = {
         viewerDid,
@@ -547,7 +552,7 @@ export function BokehProvider({
         void appendPenaltyEvent({
           did: target.authorDid,
           action: reason,
-          delta: PENALTY_WEIGHT[reason],
+          delta: weight,
           newScore: getTargetPenaltyScore(target),
           postUri: target.postUri,
         })
@@ -555,31 +560,33 @@ export function BokehProvider({
       }
       return applied
     },
-    [viewerDid, flashPenalty, reload, persistence],
+    [viewerDid, flashPenalty, reload, persistence, config.weights.penalty],
   )
 
   const applyPositive = useCallback(
     async (did: string, reason: PositiveReason) => {
-      await persistence.applyPositiveSignal(did, reason)
+      const amount = config.weights.positive[reason]
+      await persistence.applyPositiveSignal(did, reason, amount)
       await reload()
       const scores = await persistence.getAllEntityPenalties()
       void appendPenaltyEvent({
         did,
         action: reason,
-        delta: -POSITIVE_WEIGHT[reason],
+        delta: -amount,
         newScore: scores.get(did) ?? 0,
       })
     },
-    [reload, persistence],
+    [reload, persistence, config.weights.positive],
   )
 
   const applyMuteBlock = useCallback(
     async (did: string, reason: HeavyPenaltyReason) => {
+      const weight = config.weights.penalty[reason]
       await persistence.removeFromSanctuary(did)
       await persistence.addPenalty(
         {
           authorDid: did,
-          weight: PENALTY_WEIGHT[reason],
+          weight,
         },
         {viewerDid},
       )
@@ -588,11 +595,11 @@ export function BokehProvider({
       void appendPenaltyEvent({
         did,
         action: reason,
-        delta: PENALTY_WEIGHT[reason],
+        delta: weight,
         newScore: scores.get(did) ?? 0,
       })
     },
-    [viewerDid, reload, persistence],
+    [viewerDid, reload, persistence, config.weights.penalty],
   )
 
   const resetFocus = useCallback(
@@ -873,6 +880,16 @@ export function BokehProvider({
     [configApi],
   )
 
+  const setWeights = useCallback(
+    async (
+      weights: BokehCustomWeights,
+      options?: {replace?: boolean},
+    ) => {
+      setConfig(await configApi.setWeights(weights, options))
+    },
+    [configApi],
+  )
+
   const resetConfig = useCallback(async (): Promise<boolean> => {
     setConfig(await configApi.reset())
     return true
@@ -893,6 +910,7 @@ export function BokehProvider({
       setPreset,
       setConfigOverrides,
       setUiPrefs,
+      setWeights,
       resetConfig,
       resetPenalties,
       penaltyFor,
@@ -919,6 +937,7 @@ export function BokehProvider({
       setPreset,
       setConfigOverrides,
       setUiPrefs,
+      setWeights,
       resetConfig,
       resetPenalties,
       penaltyFor,

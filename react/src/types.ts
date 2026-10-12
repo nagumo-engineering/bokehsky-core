@@ -1,5 +1,6 @@
 import type {
   BokehConfig,
+  BokehCustomWeights,
   BokehMotionParams,
   BokehPresetId,
   BokehUiPrefs,
@@ -15,6 +16,10 @@ export type BokehConfigApi = {
   setPreset(preset: BokehPresetId): Promise<BokehConfig>
   setOverrides(overrides: Partial<BokehMotionParams>): Promise<BokehConfig>
   setUiPrefs(prefs: Partial<BokehUiPrefs>): Promise<BokehConfig>
+  setWeights(
+    weights: BokehCustomWeights,
+    options?: {replace?: boolean},
+  ): Promise<BokehConfig>
   reset(): Promise<BokehConfig>
 }
 
@@ -29,7 +34,11 @@ export type BokehPersistence = {
     target: PenaltyTarget,
     options?: {viewerDid?: string; authorOnly?: boolean},
   ): Promise<boolean>
-  applyPositiveSignal(did: string, reason: PositiveReason): Promise<number>
+  applyPositiveSignal(
+    did: string,
+    reason: PositiveReason,
+    amount?: number,
+  ): Promise<number>
   addToSanctuary(
     did: string,
     type?: 'mutual' | 'manual',

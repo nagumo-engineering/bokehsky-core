@@ -42,6 +42,124 @@ export const POSITIVE_WEIGHT = {
 
 export type PositiveReason = keyof typeof POSITIVE_WEIGHT
 
+/** Runtime-mutable copy of penalty action magnitudes. */
+export type BokehPenaltyWeights = {
+  -readonly [K in keyof typeof PENALTY_WEIGHT]: number
+}
+
+/** Runtime-mutable copy of positive action magnitudes. */
+export type BokehPositiveWeights = {
+  -readonly [K in keyof typeof POSITIVE_WEIGHT]: number
+}
+
+export type BokehWeights = {
+  penalty: BokehPenaltyWeights
+  positive: BokehPositiveWeights
+}
+
+/** Partial overrides persisted in `bokehsky.config`. */
+export type BokehCustomWeights = {
+  penalty?: Partial<BokehPenaltyWeights>
+  positive?: Partial<BokehPositiveWeights>
+}
+
+/** Inclusive upper bound for user-tunable action weights. */
+export const WEIGHT_VALUE_MAX = 100
+
+export const DEFAULT_BOKEH_WEIGHTS: BokehWeights = {
+  penalty: {
+    flick: PENALTY_WEIGHT.flick,
+    quick_exit: PENALTY_WEIGHT.quick_exit,
+    manual: PENALTY_WEIGHT.manual,
+    mute: PENALTY_WEIGHT.mute,
+    block: PENALTY_WEIGHT.block,
+  },
+  positive: {
+    like: POSITIVE_WEIGHT.like,
+    repost: POSITIVE_WEIGHT.repost,
+    quote: POSITIVE_WEIGHT.quote,
+    reply: POSITIVE_WEIGHT.reply,
+    deep_read: POSITIVE_WEIGHT.deep_read,
+    double_take: POSITIVE_WEIGHT.double_take,
+  },
+}
+
+const PENALTY_WEIGHT_KEYS = Object.keys(
+  PENALTY_WEIGHT,
+) as Array<keyof typeof PENALTY_WEIGHT>
+const POSITIVE_WEIGHT_KEYS = Object.keys(
+  POSITIVE_WEIGHT,
+) as Array<keyof typeof POSITIVE_WEIGHT>
+
+function sanitizeWeightValue(value: unknown): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined
+  }
+  return Math.min(WEIGHT_VALUE_MAX, Math.round(value * 10) / 10)
+}
+
+/**
+ * Merge stored custom weights onto defaults. Unknown / invalid keys are dropped.
+ */
+export function resolveBokehWeights(
+  custom?: BokehCustomWeights | null,
+): BokehWeights {
+  const penalty = {...DEFAULT_BOKEH_WEIGHTS.penalty}
+  const positive = {...DEFAULT_BOKEH_WEIGHTS.positive}
+  if (custom?.penalty) {
+    for (const key of PENALTY_WEIGHT_KEYS) {
+      const next = sanitizeWeightValue(custom.penalty[key])
+      if (next !== undefined) penalty[key] = next
+    }
+  }
+  if (custom?.positive) {
+    for (const key of POSITIVE_WEIGHT_KEYS) {
+      const next = sanitizeWeightValue(custom.positive[key])
+      if (next !== undefined) positive[key] = next
+    }
+  }
+  return {penalty, positive}
+}
+
+/**
+ * Keep only keys that differ from defaults (and pass sanitize).
+ */
+export function sanitizeCustomWeights(
+  custom?: BokehCustomWeights | null,
+): BokehCustomWeights {
+  if (!custom || typeof custom !== 'object') return {}
+  const resolved = resolveBokehWeights(custom)
+  const penalty: Partial<BokehPenaltyWeights> = {}
+  const positive: Partial<BokehPositiveWeights> = {}
+  for (const key of PENALTY_WEIGHT_KEYS) {
+    if (resolved.penalty[key] !== DEFAULT_BOKEH_WEIGHTS.penalty[key]) {
+      penalty[key] = resolved.penalty[key]
+    }
+  }
+  for (const key of POSITIVE_WEIGHT_KEYS) {
+    if (resolved.positive[key] !== DEFAULT_BOKEH_WEIGHTS.positive[key]) {
+      positive[key] = resolved.positive[key]
+    }
+  }
+  const out: BokehCustomWeights = {}
+  if (Object.keys(penalty).length > 0) out.penalty = penalty
+  if (Object.keys(positive).length > 0) out.positive = positive
+  return out
+}
+
+/**
+ * Deep-merge two custom-weight patches, then drop keys equal to defaults.
+ */
+export function mergeCustomWeights(
+  base?: BokehCustomWeights | null,
+  patch?: BokehCustomWeights | null,
+): BokehCustomWeights {
+  return sanitizeCustomWeights({
+    penalty: {...base?.penalty, ...patch?.penalty},
+    positive: {...base?.positive, ...patch?.positive},
+  })
+}
+
 const SNAP_CLEAR_REASONS: ReadonlySet<PositiveReason> = new Set([
   'like',
   'repost',

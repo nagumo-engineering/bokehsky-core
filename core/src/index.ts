@@ -3,19 +3,28 @@ export {
   DEFAULT_BOKEH_CONFIG,
   DEFAULT_BOKEH_PRESET,
   DEFAULT_BOKEH_UI,
+  DEFAULT_BOKEH_WEIGHTS,
+  WEIGHT_VALUE_MAX,
   isBokehFeedbackStyle,
   isBokehPresetId,
   isBokehQuickKeepTrigger,
+  mergeCustomWeights,
   resolveBokehConfig,
+  resolveBokehWeights,
+  sanitizeCustomWeights,
   sanitizeOverrides,
   toStoredBokehConfig,
   type BokehConfig,
   type BokehConfigStored,
+  type BokehCustomWeights,
   type BokehFeedbackStyle,
   type BokehMotionParams,
+  type BokehPenaltyWeights,
+  type BokehPositiveWeights,
   type BokehPresetId,
   type BokehQuickKeepTrigger,
   type BokehUiPrefs,
+  type BokehWeights,
 } from './config'
 
 export {
@@ -48,6 +57,8 @@ export {
   type SignalTarget,
   type SignalTargetExtras,
 } from './targets'
+
+export {formatFocusDelta, formatFocusPts} from './focusDisplay'
 
 export {itemToSignalTarget, type BokehItemTarget} from './types'
 

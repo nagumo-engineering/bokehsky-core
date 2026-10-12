@@ -1,8 +1,29 @@
+import {
+  resolveBokehWeights,
+  sanitizeCustomWeights,
+  type BokehCustomWeights,
+  type BokehWeights,
+} from './stage'
+
 /**
  * Tunable physical-judgment parameters for the Bokeh motion sensor.
  * Presets share one shape so callers can swap modes without branching.
  */
 export type BokehPresetId = 'distill' | 'balanced' | 'silent_reader'
+
+export type {
+  BokehCustomWeights,
+  BokehPenaltyWeights,
+  BokehPositiveWeights,
+  BokehWeights,
+} from './stage'
+export {
+  DEFAULT_BOKEH_WEIGHTS,
+  WEIGHT_VALUE_MAX,
+  mergeCustomWeights,
+  resolveBokehWeights,
+  sanitizeCustomWeights,
+} from './stage'
 
 export type BokehMotionParams = {
   /** Center dwell before `deep_read` fires (Stage 0/1 only). */
@@ -65,6 +86,8 @@ export type BokehUiPrefs = {
 export type BokehConfig = BokehMotionParams &
   BokehUiPrefs & {
     preset: BokehPresetId
+    /** Resolved action magnitudes (defaults + customWeights). */
+    weights: BokehWeights
   }
 
 export type BokehConfigStored = {
@@ -74,6 +97,10 @@ export type BokehConfigStored = {
    * Unknown keys are ignored at load time.
    */
   overrides?: Partial<BokehMotionParams>
+  /**
+   * Optional per-action weight overrides. Unknown / invalid keys ignored.
+   */
+  customWeights?: BokehCustomWeights
   showFocusIndicator?: boolean
   showDebugHud?: boolean
   feedbackStyle?: BokehFeedbackStyle
@@ -140,6 +167,7 @@ export const DEFAULT_BOKEH_CONFIG: BokehConfig = {
   preset: DEFAULT_BOKEH_PRESET,
   ...BOKEH_PRESETS[DEFAULT_BOKEH_PRESET],
   ...DEFAULT_BOKEH_UI,
+  weights: resolveBokehWeights(),
 }
 
 const MOTION_PARAM_KEYS = [
@@ -228,6 +256,7 @@ export function resolveBokehConfig(
     ...base,
     ...overrides,
     ...resolveUiPrefs(stored),
+    weights: resolveBokehWeights(stored?.customWeights),
   }
 }
 
@@ -282,6 +311,16 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.hasSeenFirstBlur !== DEFAULT_BOKEH_UI.hasSeenFirstBlur) {
     stored.hasSeenFirstBlur = config.hasSeenFirstBlur
+  }
+  const customWeights = sanitizeCustomWeights({
+    penalty: config.weights.penalty,
+    positive: config.weights.positive,
+  })
+  if (
+    customWeights.penalty ||
+    customWeights.positive
+  ) {
+    stored.customWeights = customWeights
   }
   return stored
 }

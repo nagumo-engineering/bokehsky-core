@@ -147,10 +147,15 @@ export async function applyPositiveSignal(
   db: NoiseDatabase,
   targetDid: string,
   reason: PositiveReason,
+  amount?: number,
 ): Promise<number> {
+  const weight =
+    amount !== undefined && Number.isFinite(amount) && amount >= 0
+      ? amount
+      : POSITIVE_WEIGHT[reason]
   const previous =
     (await getEntityPenalties(db, [targetDid])).get(targetDid) ?? 0
-  let newPenalty = await reducePenalty(db, targetDid, POSITIVE_WEIGHT[reason])
+  let newPenalty = await reducePenalty(db, targetDid, weight)
   if (shouldSnapClearPositive(reason, previous, newPenalty)) {
     await resetPenalty(db, targetDid)
     newPenalty = 0

@@ -21,6 +21,7 @@ import {
   type ViewStyle,
 } from 'react-native'
 import {
+  formatFocusPts,
   itemToSignalTarget,
   penaltyToStage,
   suppressBokehEngage,
@@ -563,11 +564,6 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   )
 }
 
-function formatBadgePts(score: number): string {
-  const rounded = Math.round(score * 10) / 10
-  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
-}
-
 function BokehFocusBadgeControls({
   stage,
   penalty,
@@ -697,7 +693,7 @@ function BokehFocusBadgeControls({
                 {isPinned ? 0 : stage}
               </Text>
               <Text style={[styles.ptsLabel, {color: colors.textMuted}]}>
-                {`${formatBadgePts(isPinned ? 0 : penalty)} pts`}
+                {formatFocusPts(isPinned ? 0 : penalty)}
               </Text>
               <StageDots
                 stage={isPinned ? 0 : stage}
