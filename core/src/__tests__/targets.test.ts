@@ -163,6 +163,31 @@ describe('getPostTarget / sumPenalties edge cases', () => {
     ).toBe(0)
   })
 
+  it('sumPenalties zeros a pinned postUri without clearing sibling posts', () => {
+    const map = new Map<string, number>([['did:plc:a', 40]])
+    const pinned = new Set(['at://did:plc:a/app.bsky.feed.post/pinned'])
+    expect(
+      sumPenalties(
+        map,
+        {
+          postUri: 'at://did:plc:a/app.bsky.feed.post/pinned',
+          authorDid: 'did:plc:a',
+        },
+        {pinnedPostUris: pinned},
+      ),
+    ).toBe(0)
+    expect(
+      sumPenalties(
+        map,
+        {
+          postUri: 'at://did:plc:a/app.bsky.feed.post/other',
+          authorDid: 'did:plc:a',
+        },
+        {pinnedPostUris: pinned},
+      ),
+    ).toBe(40)
+  })
+
   it('toBokehTarget marks isAuthor when viewerDid matches', () => {
     const post = {
       uri: 'at://did:plc:me/app.bsky.feed.post/1',

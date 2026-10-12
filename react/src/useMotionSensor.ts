@@ -39,6 +39,15 @@ export type MotionSensorOptions<T> = {
     reason: NegativeSignalReason,
     meta?: NegativeSignalMeta,
   ) => void
+  /**
+   * Fires immediately when a flick candidate is armed (cell left viewport).
+   * Visual float should use this; ledger writes stay on `onNegativeSignal`
+   * after `pendingFlickMs` (cancelled on re-entry / interest).
+   */
+  onPassThroughFeedback?: (
+    target: SignalTarget,
+    meta?: NegativeSignalMeta,
+  ) => void
   onDeepRead?: (target: SignalTarget) => void
   onDoubleTake?: (target: SignalTarget) => void
   getStage?: (target: SignalTarget) => BokehStage
@@ -75,6 +84,7 @@ type PendingFlick = {
 export function useMotionSensor<T>({
   getTarget,
   onNegativeSignal,
+  onPassThroughFeedback,
   onDeepRead,
   onDoubleTake,
   getStage,
@@ -86,6 +96,8 @@ export function useMotionSensor<T>({
   getTargetRef.current = getTarget
   const onNegativeSignalRef = useRef(onNegativeSignal)
   onNegativeSignalRef.current = onNegativeSignal
+  const onPassThroughFeedbackRef = useRef(onPassThroughFeedback)
+  onPassThroughFeedbackRef.current = onPassThroughFeedback
   const onDeepReadRef = useRef(onDeepRead)
   onDeepReadRef.current = onDeepRead
   const onDoubleTakeRef = useRef(onDoubleTake)
@@ -165,6 +177,9 @@ export function useMotionSensor<T>({
 
   const enqueuePendingFlick = (target: SignalTarget) => {
     cancelPendingFlick(target.postUri)
+    const inertial =
+      absVelocity() >= paramsRef.current.inertiaVelocityPxMs
+    onPassThroughFeedbackRef.current?.(target, {inertial})
     const timer = setTimeout(() => {
       commitPendingFlick(target)
     }, paramsRef.current.pendingFlickMs)

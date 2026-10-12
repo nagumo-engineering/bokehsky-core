@@ -32,6 +32,7 @@ import {useBokeh} from './BokehProvider'
 import {BokehImageBlurProvider} from './BokehVisual'
 import {
   useIsDeepReadPending,
+  useIsPinnedUri,
   useIsProtectedDid,
   useIsPulsing,
   useTargetPenaltyScore,
@@ -513,13 +514,14 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
  * Not absolutely positioned — parent supplies column alignment.
  */
 export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
-  const {config, viewerDid, nudgeFocusStage, keepInFocus} = useBokeh()
+  const {config, viewerDid, nudgeFocusStage, togglePinnedPost} = useBokeh()
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
   const penalty = useTargetPenaltyScore(target)
   const stage = penaltyToStage(penalty)
   const isSanctuary = useIsProtectedDid(target.authorDid)
+  const isPinned = useIsPinnedUri(target.postUri)
 
   const isMine =
     item.isAuthor ??
@@ -544,14 +546,16 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   )
 
   const onQuickKeep = useCallback(async () => {
-    await keepInFocus(targetRef.current, {reportError: true})
-  }, [keepInFocus])
+    await togglePinnedPost(targetRef.current, {reportError: true})
+  }, [togglePinnedPost])
 
   if (!show) return null
 
   return (
     <BokehFocusBadgeControls
       stage={stage}
+      penalty={penalty}
+      isPinned={isPinned}
       onStep={onStep}
       enableLongPressKeep={config.quickKeepTrigger === 'badge_longpress'}
       onQuickKeep={onQuickKeep}
@@ -559,13 +563,22 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   )
 }
 
+function formatBadgePts(score: number): string {
+  const rounded = Math.round(score * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
+}
+
 function BokehFocusBadgeControls({
   stage,
+  penalty,
+  isPinned,
   onStep,
   enableLongPressKeep,
   onQuickKeep,
 }: {
   stage: BokehStage
+  penalty: number
+  isPinned: boolean
   onStep: (delta: 1 | -1) => void | Promise<void>
   enableLongPressKeep: boolean
   onQuickKeep: () => void | Promise<void>
@@ -625,7 +638,9 @@ function BokehFocusBadgeControls({
           accessibilityLabel={`Depth of field stage ${stage}`}
           accessibilityHint={
             enableLongPressKeep
-              ? 'Opens stage stepper. Long press to keep author in focus'
+              ? isPinned
+                ? 'Opens stage stepper. Long press to remove post protection'
+                : 'Opens stage stepper. Long press to protect this post'
               : 'Opens stage stepper'
           }
           testID="bokeh-focus-badge"
@@ -645,9 +660,13 @@ function BokehFocusBadgeControls({
           style={({pressed}) => [
             styles.badgeChip,
             surfaceBorder,
-            {opacity: pressed ? 0.7 : 0.92},
+            isPinned && {
+              borderColor: colors.text,
+              opacity: pressed ? 0.85 : 1,
+            },
+            !isPinned && {opacity: pressed ? 0.7 : 0.92},
           ]}>
-          <StageDots stage={stage} colors={colors} />
+          <StageDots stage={isPinned ? 0 : stage} colors={colors} />
         </Pressable>
         {open && (
           <View
@@ -675,9 +694,16 @@ function BokehFocusBadgeControls({
             </Pressable>
             <View style={styles.stepCenter}>
               <Text style={[styles.stageLabel, {color: colors.text}]}>
-                {stage}
+                {isPinned ? 0 : stage}
               </Text>
-              <StageDots stage={stage} vertical colors={colors} />
+              <Text style={[styles.ptsLabel, {color: colors.textMuted}]}>
+                {`${formatBadgePts(isPinned ? 0 : penalty)} pts`}
+              </Text>
+              <StageDots
+                stage={isPinned ? 0 : stage}
+                vertical
+                colors={colors}
+              />
             </View>
             <Pressable
               accessibilityRole="button"
@@ -879,6 +905,12 @@ const styles = StyleSheet.create({
   stepBtnText: {fontSize: 14, fontWeight: '700', lineHeight: 16},
   stepCenter: {alignItems: 'center', gap: 2},
   stageLabel: {fontSize: 11, fontWeight: '700'},
+  ptsLabel: {
+    fontSize: 9,
+    fontWeight: '600',
+    lineHeight: 11,
+    fontVariant: ['tabular-nums'],
+  },
   disabled: {opacity: 0.35},
   dotsRow: {flexDirection: 'row', alignItems: 'center', gap: 3},
   dotsCol: {flexDirection: 'column', gap: 2},

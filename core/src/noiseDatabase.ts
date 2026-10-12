@@ -9,12 +9,18 @@ import {
   type PositiveReason,
 } from './stage'
 import {
+  __resetPenaltyLogForTests,
+  bindPenaltyLogKvStore,
+  flushPenaltyLogPersists,
+} from './penaltyLog'
+import {
   canPruneSanctuary,
   type GraphFetchResult,
 } from './sanctuarySync'
 
 const STORE_KEY = 'bokehsky.noise_entities'
 const SANCTUARY_KEY = 'bokehsky.sanctuary_entities'
+const PINNED_POSTS_KEY = 'bokehsky.pinned_posts'
 const CLEANUP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const SANCTUARY_SYNC_PAGES = 10
 /** Hard cap on persisted penalty entities (lowest score, then oldest first). */
@@ -41,6 +47,7 @@ let kvStore: BokehKvStore | null = null
  */
 export function configureBokehKvStore(store: BokehKvStore): void {
   kvStore = store
+  bindPenaltyLogKvStore(store)
 }
 
 function requireKvStore(): BokehKvStore {
@@ -74,6 +81,8 @@ let entities = new Map<string, NoiseEntity>()
 let sanctuary = new Map<string, SanctuaryEntity>()
 let sanctuaryCache = new Set<string>()
 let sanctuaryHydrated = false
+let pinnedPosts = new Set<string>()
+let pinnedPostsHydrated = false
 
 export async function initializeDatabase(): Promise<void> {
   if (initialized) return
@@ -188,6 +197,42 @@ export async function removeFromSanctuary(
   if (!existing) return
   if (onlyType && existing.type !== onlyType) return
   await deleteSanctuary(db, did)
+}
+
+export async function isPinnedPost(
+  db: NoiseDatabase,
+  postUri: string,
+): Promise<boolean> {
+  await hydratePinnedPosts(db)
+  return Boolean(postUri) && pinnedPosts.has(postUri)
+}
+
+export async function listPinnedPostUris(
+  db: NoiseDatabase,
+): Promise<Set<string>> {
+  await hydratePinnedPosts(db)
+  return new Set(pinnedPosts)
+}
+
+export async function pinPost(
+  db: NoiseDatabase,
+  postUri: string,
+): Promise<void> {
+  if (!postUri) return
+  await hydratePinnedPosts(db)
+  if (pinnedPosts.has(postUri)) return
+  pinnedPosts.add(postUri)
+  await persistPinnedPosts()
+}
+
+export async function unpinPost(
+  db: NoiseDatabase,
+  postUri: string,
+): Promise<void> {
+  if (!postUri) return
+  await hydratePinnedPosts(db)
+  if (!pinnedPosts.delete(postUri)) return
+  await persistPinnedPosts()
 }
 
 export async function syncSanctuary(
@@ -433,9 +478,10 @@ async function enforceEntityCap(): Promise<void> {
 async function loadStore(): Promise<void> {
   if (storeReady) return
   const store = requireKvStore()
-  const [rawEntities, rawSanctuary] = await Promise.all([
+  const [rawEntities, rawSanctuary, rawPinned] = await Promise.all([
     store.getItem(STORE_KEY),
     store.getItem(SANCTUARY_KEY),
+    store.getItem(PINNED_POSTS_KEY),
   ])
   if (rawEntities) {
     try {
@@ -455,7 +501,22 @@ async function loadStore(): Promise<void> {
   }
   sanctuaryCache = new Set(sanctuary.keys())
   sanctuaryHydrated = true
+  pinnedPosts = parsePinnedPosts(rawPinned)
+  pinnedPostsHydrated = true
   storeReady = true
+}
+
+function parsePinnedPosts(raw: string | null): Set<string> {
+  if (!raw) return new Set()
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(
+      parsed.filter((uri): uri is string => typeof uri === 'string' && uri.length > 0),
+    )
+  } catch {
+    return new Set()
+  }
 }
 
 const PERSIST_DEBOUNCE_MS = 300
@@ -470,9 +531,14 @@ let sanctuaryPersistWaiters: Array<{
   resolve: () => void
   reject: (error: unknown) => void
 }> = []
+let pinnedPersistTimer: ReturnType<typeof setTimeout> | null = null
+let pinnedPersistWaiters: Array<{
+  resolve: () => void
+  reject: (error: unknown) => void
+}> = []
 
 function scheduleDebouncedPersist(
-  kind: 'entities' | 'sanctuary',
+  kind: 'entities' | 'sanctuary' | 'pinned',
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     if (kind === 'entities') {
@@ -484,11 +550,20 @@ function scheduleDebouncedPersist(
       }, PERSIST_DEBOUNCE_MS)
       return
     }
-    sanctuaryPersistWaiters.push({resolve, reject})
-    if (sanctuaryPersistTimer) clearTimeout(sanctuaryPersistTimer)
-    sanctuaryPersistTimer = setTimeout(() => {
-      sanctuaryPersistTimer = null
-      void flushPersistSanctuary()
+    if (kind === 'sanctuary') {
+      sanctuaryPersistWaiters.push({resolve, reject})
+      if (sanctuaryPersistTimer) clearTimeout(sanctuaryPersistTimer)
+      sanctuaryPersistTimer = setTimeout(() => {
+        sanctuaryPersistTimer = null
+        void flushPersistSanctuary()
+      }, PERSIST_DEBOUNCE_MS)
+      return
+    }
+    pinnedPersistWaiters.push({resolve, reject})
+    if (pinnedPersistTimer) clearTimeout(pinnedPersistTimer)
+    pinnedPersistTimer = setTimeout(() => {
+      pinnedPersistTimer = null
+      void flushPersistPinnedPosts()
     }, PERSIST_DEBOUNCE_MS)
   })
 }
@@ -523,6 +598,21 @@ async function flushPersistSanctuary(): Promise<void> {
   }
 }
 
+async function flushPersistPinnedPosts(): Promise<void> {
+  const waiters = pinnedPersistWaiters
+  pinnedPersistWaiters = []
+  try {
+    await requireKvStore().setItem(
+      PINNED_POSTS_KEY,
+      JSON.stringify([...pinnedPosts]),
+    )
+    for (const waiter of waiters) waiter.resolve()
+  } catch (error) {
+    for (const waiter of waiters) waiter.reject(error)
+    throw error
+  }
+}
+
 /**
  * Coalesce rapid entity writes into one KV write.
  * In-memory Maps stay authoritative for reads / reload.
@@ -535,6 +625,10 @@ async function persistSanctuary(): Promise<void> {
   return scheduleDebouncedPersist('sanctuary')
 }
 
+async function persistPinnedPosts(): Promise<void> {
+  return scheduleDebouncedPersist('pinned')
+}
+
 async function cancelPendingPersists(): Promise<void> {
   if (entitiesPersistTimer) {
     clearTimeout(entitiesPersistTimer)
@@ -544,12 +638,19 @@ async function cancelPendingPersists(): Promise<void> {
     clearTimeout(sanctuaryPersistTimer)
     sanctuaryPersistTimer = null
   }
+  if (pinnedPersistTimer) {
+    clearTimeout(pinnedPersistTimer)
+    pinnedPersistTimer = null
+  }
   const entityWaiters = entitiesPersistWaiters
   entitiesPersistWaiters = []
   for (const waiter of entityWaiters) waiter.resolve()
   const sanctuaryWaiters = sanctuaryPersistWaiters
   sanctuaryPersistWaiters = []
   for (const waiter of sanctuaryWaiters) waiter.resolve()
+  const pinnedWaiters = pinnedPersistWaiters
+  pinnedPersistWaiters = []
+  for (const waiter of pinnedWaiters) waiter.resolve()
 }
 
 /**
@@ -572,6 +673,14 @@ export async function flushPendingPersists(): Promise<void> {
     }
     tasks.push(flushPersistSanctuary())
   }
+  if (pinnedPersistTimer || pinnedPersistWaiters.length > 0) {
+    if (pinnedPersistTimer) {
+      clearTimeout(pinnedPersistTimer)
+      pinnedPersistTimer = null
+    }
+    tasks.push(flushPersistPinnedPosts())
+  }
+  tasks.push(flushPenaltyLogPersists())
   if (tasks.length === 0) return
   await Promise.all(tasks)
 }
@@ -590,6 +699,12 @@ async function hydrateSanctuaryCache(db: NoiseDatabase): Promise<void> {
   const rows = await readAllSanctuary(db)
   sanctuaryCache = new Set(rows.map(row => row.did))
   sanctuaryHydrated = true
+}
+
+async function hydratePinnedPosts(_db: NoiseDatabase): Promise<void> {
+  if (pinnedPostsHydrated) return
+  await loadStore()
+  pinnedPostsHydrated = true
 }
 
 async function readSanctuary(
@@ -668,6 +783,8 @@ export async function __resetBokehStoreForTests(): Promise<void> {
   sanctuary = new Map()
   sanctuaryCache = new Set()
   sanctuaryHydrated = false
+  pinnedPosts = new Set()
+  pinnedPostsHydrated = false
   storeReady = false
   initialized = false
   maxPenaltyEntities = DEFAULT_MAX_PENALTY_ENTITIES
@@ -675,7 +792,9 @@ export async function __resetBokehStoreForTests(): Promise<void> {
   await Promise.all([
     store.removeItem(STORE_KEY),
     store.removeItem(SANCTUARY_KEY),
+    store.removeItem(PINNED_POSTS_KEY),
   ])
+  await __resetPenaltyLogForTests()
 }
 
 /**

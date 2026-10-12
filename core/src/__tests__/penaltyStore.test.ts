@@ -11,12 +11,16 @@ import {
   __resetPenaltyStoreForTests,
   getTargetPenaltyScore,
   patchDebugDelta,
+  patchPinnedAdd,
+  patchPinnedRemove,
   replacePenalties,
+  replacePinnedPosts,
   setPulseUris,
   subscribePenaltyStore,
   type SignalTarget,
 } from '@bokehsky/core'
 import {
+  useIsPinnedUri,
   useIsPulsing,
   useTargetPenaltyScore,
 } from '#/lib/bokeh/penaltyStore'
@@ -135,5 +139,33 @@ describe('penaltyStore selective subscription', () => {
     expect(getTargetPenaltyScore(target(AUTHOR_A, 'at://a/1'))).toBe(30)
     patchDebugDelta(AUTHOR_A, -30)
     expect(getTargetPenaltyScore(target(AUTHOR_A, 'at://a/1'))).toBe(0)
+  })
+
+  it('pinned postUri zeros score for that post only', () => {
+    replacePenalties(new Map([[AUTHOR_A, 40]]))
+    const pinnedUri = 'at://a/pinned'
+    const otherUri = 'at://a/other'
+    expect(getTargetPenaltyScore(target(AUTHOR_A, pinnedUri))).toBe(40)
+
+    act(() => {
+      patchPinnedAdd(pinnedUri)
+    })
+    expect(getTargetPenaltyScore(target(AUTHOR_A, pinnedUri))).toBe(0)
+    expect(getTargetPenaltyScore(target(AUTHOR_A, otherUri))).toBe(40)
+
+    const hook = renderHook(() => useIsPinnedUri(pinnedUri))
+    expect(hook.result.current).toBe(true)
+
+    act(() => {
+      patchPinnedRemove(pinnedUri)
+    })
+    expect(getTargetPenaltyScore(target(AUTHOR_A, pinnedUri))).toBe(40)
+    expect(hook.result.current).toBe(false)
+
+    act(() => {
+      replacePinnedPosts(new Set([otherUri]))
+    })
+    expect(getTargetPenaltyScore(target(AUTHOR_A, otherUri))).toBe(0)
+    expect(getTargetPenaltyScore(target(AUTHOR_A, pinnedUri))).toBe(40)
   })
 })

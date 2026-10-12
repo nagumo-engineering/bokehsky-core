@@ -34,12 +34,14 @@ function makeSensor(options?: {
   params?: typeof DEFAULT_BOKEH_CONFIG
 }) {
   const onNegativeSignal = jest.fn()
+  const onPassThroughFeedback = jest.fn()
   const onDeepRead = jest.fn()
   const onDoubleTake = jest.fn()
   const {result} = renderHook(() =>
     useMotionSensor<FeedItem>({
       getTarget: item => (item.uri === TARGET.postUri ? TARGET : undefined),
       onNegativeSignal,
+      onPassThroughFeedback,
       onDeepRead,
       onDoubleTake,
       getStage: options?.getStage ?? (() => 0),
@@ -50,6 +52,7 @@ function makeSensor(options?: {
   return {
     api: result.current,
     onNegativeSignal,
+    onPassThroughFeedback,
     onDeepRead,
     onDoubleTake,
   }
@@ -84,7 +87,8 @@ describe('useMotionSensor physical judgment', () => {
   })
 
   it('double-take: pending flick is cancelled and double_take fires after upward re-entry + still', () => {
-    const {api, onNegativeSignal, onDoubleTake} = makeSensor()
+    const {api, onNegativeSignal, onPassThroughFeedback, onDoubleTake} =
+      makeSensor()
 
     act(() => {
       api.reportScrollY(200)
@@ -100,12 +104,17 @@ describe('useMotionSensor physical judgment', () => {
       api.onItemVisibilityChange(ITEM, false, 0)
     })
 
+    // Immediate float preview; ledger commit still pending.
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
+    expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
+      inertial: false,
+    })
     expect(onNegativeSignal).not.toHaveBeenCalled()
 
     // Before pending commits, scroll back up and re-enter.
     act(() => {
       jest.advanceTimersByTime(
-        Math.max(100, DEFAULT_BOKEH_CONFIG.pendingFlickMs - 200),
+        Math.max(50, DEFAULT_BOKEH_CONFIG.pendingFlickMs - 50),
       )
     })
     applyVelocity(api, 280, -1.0)
@@ -129,8 +138,9 @@ describe('useMotionSensor physical judgment', () => {
     expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 
-  it('flick: pending candidate commits after pendingFlickMs without return', () => {
-    const {api, onNegativeSignal, onDoubleTake} = makeSensor()
+  it('flick: immediate feedback on leave, ledger commit after pendingFlickMs', () => {
+    const {api, onNegativeSignal, onPassThroughFeedback, onDoubleTake} =
+      makeSensor()
     const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
 
     act(() => {
@@ -145,6 +155,10 @@ describe('useMotionSensor physical judgment', () => {
       api.onItemVisibilityChange(ITEM, false, 0)
     })
 
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
+    expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
+      inertial: false,
+    })
     expect(onNegativeSignal).not.toHaveBeenCalled()
 
     act(() => {
@@ -163,7 +177,7 @@ describe('useMotionSensor physical judgment', () => {
   })
 
   it('flick: acknowledgeBokehInterest cancels pending before commit', () => {
-    const {api, onNegativeSignal} = makeSensor()
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor()
     const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
 
     act(() => {
@@ -177,6 +191,8 @@ describe('useMotionSensor physical judgment', () => {
     act(() => {
       api.onItemVisibilityChange(ITEM, false, 0)
     })
+
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
 
     act(() => {
       acknowledgeBokehInterest(TARGET)
@@ -234,7 +250,7 @@ describe('useMotionSensor physical judgment', () => {
   })
 
   it('inertia band: |v|=4.5 skips flick when passThroughDecay is false', () => {
-    const {api, onNegativeSignal} = makeSensor({
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor({
       params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: false},
     })
 
@@ -253,11 +269,12 @@ describe('useMotionSensor physical judgment', () => {
     act(() => {
       jest.advanceTimersByTime(3000)
     })
+    expect(onPassThroughFeedback).not.toHaveBeenCalled()
     expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 
   it('bounce lock: scrollY=30 blocks flick judgment', () => {
-    const {api, onNegativeSignal} = makeSensor()
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor()
 
     act(() => {
       api.reportScrollY(30)
@@ -275,6 +292,7 @@ describe('useMotionSensor physical judgment', () => {
     act(() => {
       jest.advanceTimersByTime(3000)
     })
+    expect(onPassThroughFeedback).not.toHaveBeenCalled()
     expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 })

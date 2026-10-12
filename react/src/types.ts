@@ -39,6 +39,10 @@ export type BokehPersistence = {
     onlyType?: 'mutual' | 'manual',
   ): Promise<void>
   isSanctuary(did: string): Promise<boolean>
+  pinPost(postUri: string): Promise<void>
+  unpinPost(postUri: string): Promise<void>
+  isPinnedPost(postUri: string): Promise<boolean>
+  listPinnedPostUris(): Promise<Set<string>>
   resetPenalty(entityId: string): Promise<void>
   setEntityPenaltyScore(
     entityId: string,

@@ -24,10 +24,16 @@ export function penaltyKeysFromTarget(target: SignalTarget): string[] {
 export function sumPenalties(
   penalties: Map<string, number>,
   target: SignalTarget,
-  options?: {viewerDid?: string; sanctuary?: Set<string>},
+  options?: {
+    viewerDid?: string
+    sanctuary?: Set<string>
+    /** Per-post Quick Keep pins — zeros display score without clearing DID penalty. */
+    pinnedPostUris?: Set<string>
+  },
 ): number {
   if (!target.authorDid) return 0
   if (options?.viewerDid && target.authorDid === options.viewerDid) return 0
+  if (target.postUri && options?.pinnedPostUris?.has(target.postUri)) return 0
   if (options?.sanctuary?.has(target.authorDid)) return 0
   const author = penalties.get(target.authorDid) ?? 0
   const repost =

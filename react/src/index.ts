@@ -27,8 +27,11 @@ export {
 } from './BokehProvider'
 export {
   useIsDeepReadPending,
+  listPenaltyEvents,
+  useIsPinnedUri,
   useIsProtectedDid,
   useIsPulsing,
+  usePenaltyEventLog,
   useTargetPenaltyScore,
   useTargetStage,
 } from './hooks'

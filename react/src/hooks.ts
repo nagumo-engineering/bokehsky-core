@@ -1,11 +1,15 @@
 import {useRef, useSyncExternalStore} from 'react'
 import {
   getMotionHud,
+  getPenaltyEventsSnapshot,
   getPenaltyStoreState,
   getTargetPenaltyScore,
+  listPenaltyEvents,
   penaltyToStage,
   subscribeMotionHud,
+  subscribePenaltyLog,
   subscribePenaltyStore,
+  type BokehPenaltyEvent,
   type BokehStage,
   type SignalTarget,
 } from '@bokehsky/core'
@@ -52,6 +56,20 @@ export function useIsProtectedDid(did: string): boolean {
   )
 }
 
+export function useIsPinnedUri(uri: string): boolean {
+  const uriRef = useRef(uri)
+  uriRef.current = uri
+  return useSyncExternalStore(
+    subscribePenaltyStore,
+    () => {
+      const id = uriRef.current
+      if (!id) return false
+      return getPenaltyStoreState().pinnedPostUris.has(id)
+    },
+    () => false,
+  )
+}
+
 export function useIsDeepReadPending(postUri: string): boolean {
   const uriRef = useRef(postUri)
   uriRef.current = postUri
@@ -66,3 +84,17 @@ export function useIsDeepReadPending(postUri: string): boolean {
     () => false,
   )
 }
+
+/**
+ * Newest-first activity log. Hydrate via `listPenaltyEvents()` once at boot
+ * (Provider) so the snapshot is non-empty when subscribers mount.
+ */
+export function usePenaltyEventLog(): BokehPenaltyEvent[] {
+  return useSyncExternalStore(
+    subscribePenaltyLog,
+    getPenaltyEventsSnapshot,
+    () => [],
+  )
+}
+
+export {listPenaltyEvents}

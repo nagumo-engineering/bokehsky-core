@@ -3,6 +3,7 @@ import {sumPenalties, type SignalTarget} from './targets'
 type PenaltyStoreState = {
   penalties: Map<string, number>
   sanctuary: Set<string>
+  pinnedPostUris: Set<string>
   pulseUris: Set<string>
   debugDeltas: Map<string, number>
   viewerDid: string | undefined
@@ -14,6 +15,7 @@ const EMPTY_SET = new Set<string>()
 let state: PenaltyStoreState = {
   penalties: EMPTY_MAP,
   sanctuary: EMPTY_SET,
+  pinnedPostUris: EMPTY_SET,
   pulseUris: EMPTY_SET,
   debugDeltas: EMPTY_MAP,
   viewerDid: undefined,
@@ -100,6 +102,28 @@ export function patchSanctuaryRemove(did: string) {
   emit()
 }
 
+export function replacePinnedPosts(pinnedPostUris: Set<string>) {
+  state = {...state, pinnedPostUris}
+  emit()
+}
+
+/** Optimistic Quick Keep pin so blur clears before coalesced reload. */
+export function patchPinnedAdd(postUri: string) {
+  if (!postUri || state.pinnedPostUris.has(postUri)) return
+  const next = new Set(state.pinnedPostUris)
+  next.add(postUri)
+  state = {...state, pinnedPostUris: next}
+  emit()
+}
+
+export function patchPinnedRemove(postUri: string) {
+  if (!postUri || !state.pinnedPostUris.has(postUri)) return
+  const next = new Set(state.pinnedPostUris)
+  next.delete(postUri)
+  state = {...state, pinnedPostUris: next}
+  emit()
+}
+
 export function setPulseUris(pulseUris: Set<string>) {
   state = {...state, pulseUris}
   emit()
@@ -147,6 +171,7 @@ export function getTargetPenaltyScore(target: SignalTarget): number {
   const base = sumPenalties(s.penalties, target, {
     viewerDid: s.viewerDid,
     sanctuary: s.sanctuary,
+    pinnedPostUris: s.pinnedPostUris,
   })
   const extra = s.debugDeltas.get(target.authorDid) ?? 0
   return Math.max(0, base + extra)
@@ -163,6 +188,7 @@ export function __resetPenaltyStoreForTests(): void {
   state = {
     penalties: EMPTY_MAP,
     sanctuary: EMPTY_SET,
+    pinnedPostUris: EMPTY_SET,
     pulseUris: EMPTY_SET,
     debugDeltas: EMPTY_MAP,
     viewerDid: undefined,

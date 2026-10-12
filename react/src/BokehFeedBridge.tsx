@@ -212,15 +212,20 @@ function BokehFeedBridgeInner<T>({
     enabled: motionEnabled,
     params: bokeh.config,
     getStage: target => penaltyToStage(getTargetPenaltyScore(target)),
+    onPassThroughFeedback: (target, meta) => {
+      /*
+       * Immediate viewport-top − on leave. Ledger commit waits for
+       * pendingFlickMs (cancelled on re-entry / interest).
+       */
+      bokeh.previewPassThroughFeedback({
+        inertial: meta?.inertial,
+        postUri: target.postUri,
+      })
+    },
     onNegativeSignal: (target, reason, meta) => {
       void bokeh.applyNegative(target, reason, {
         inertial: meta?.inertial,
-        /*
-         * Flick / pass-through commits after the cell left the viewport —
-         * anchor a − glyph at the header boundary, not the off-screen cell.
-         */
-        placement: 'edgeTop',
-        sign: -1,
+        silent: true,
       })
     },
     onDeepRead: target => {

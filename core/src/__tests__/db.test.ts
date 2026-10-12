@@ -18,14 +18,20 @@ import {
   applyPositiveSignal,
   configureBokehKvStore,
   countPenaltyEntities,
+  flushPendingPersists,
   getDatabase,
   getEntityPenalties,
   getTargetPenaltyScore,
+  isPinnedPost,
+  listPinnedPostUris,
   penaltyToStage,
+  pinPost,
   replacePenalties,
+  replacePinnedPosts,
   resetAllPenalties,
   resetPenalty,
   setEntityPenaltyScore,
+  unpinPost,
   type BokehKvStore,
   type BokehPresetId,
 } from '@bokehsky/core'
@@ -187,6 +193,44 @@ describe('penalty delete / floor / cap', () => {
     expect(penalties.has('did:plc:old-low')).toBe(false)
     expect(penalties.has('did:plc:new-low')).toBe(true)
     expect(penalties.has('did:plc:overflow')).toBe(true)
+  })
+})
+
+describe('pinned posts persist', () => {
+  beforeEach(async () => {
+    await __resetBokehStoreForTests()
+    __resetPenaltyStoreForTests()
+  })
+
+  afterEach(async () => {
+    await __resetBokehStoreForTests()
+    __resetPenaltyStoreForTests()
+  })
+
+  it('pin / unpin round-trips through KV and reload', async () => {
+    const db = await getDatabase()
+    const uriA = 'at://did:plc:a/app.bsky.feed.post/1'
+    const uriB = 'at://did:plc:a/app.bsky.feed.post/2'
+
+    await pinPost(db, uriA)
+    await pinPost(db, uriB)
+    await flushPendingPersists()
+
+    expect(await isPinnedPost(db, uriA)).toBe(true)
+    expect(await listPinnedPostUris(db)).toEqual(new Set([uriA, uriB]))
+
+    await unpinPost(db, uriA)
+    await flushPendingPersists()
+    expect(await isPinnedPost(db, uriA)).toBe(false)
+    expect(await isPinnedPost(db, uriB)).toBe(true)
+
+    replacePinnedPosts(await listPinnedPostUris(db))
+    expect(
+      getTargetPenaltyScore({
+        postUri: uriB,
+        authorDid: 'did:plc:a',
+      }),
+    ).toBe(0)
   })
 })
 

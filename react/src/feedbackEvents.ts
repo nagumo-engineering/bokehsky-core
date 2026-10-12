@@ -10,7 +10,7 @@ export type BokehFeedbackKind = 'step' | 'keep'
 
 export type BokehFeedbackEvent = {
   id: number
-  /** +1 deepen / pass-through / keep, -1 focus step down. */
+  /** -1 = defocus / pass-through, +1 = focus restore. */
   sign: 1 | -1
   placement: BokehFeedbackPlacement
   /** Visual glyph: stage stepper +/- or Keep shield. Defaults to step. */
