@@ -641,6 +641,7 @@ function BokehFocusBadgeControls({
           }
           testID="bokeh-focus-badge"
           delayLongPress={400}
+          hitSlop={{top: 12, bottom: 14, left: 10, right: 14}}
           onPress={() => {
             suppressBokehEngage()
             setOpen((value: boolean) => !value)
@@ -676,6 +677,7 @@ function BokehFocusBadgeControls({
               accessibilityLabel="Increase blur stage"
               testID="bokeh-stage-plus"
               disabled={stage >= 3}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               onPress={() => {
                 suppressBokehEngage()
                 runStep(1)
@@ -706,6 +708,7 @@ function BokehFocusBadgeControls({
               accessibilityLabel="Decrease blur stage"
               testID="bokeh-stage-minus"
               disabled={stage <= 0}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               onPress={() => {
                 suppressBokehEngage()
                 runStep(-1)
@@ -872,7 +875,8 @@ const styles = StyleSheet.create({
     gap: 3,
     borderRadius: 999,
     paddingHorizontal: 6,
-    paddingVertical: 4,
+    paddingVertical: 6,
+    minHeight: 28,
     borderWidth: StyleSheet.hairlineWidth,
     width: 42,
   },
