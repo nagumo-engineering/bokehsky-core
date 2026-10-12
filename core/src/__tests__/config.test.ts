@@ -16,10 +16,12 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     const config = resolveBokehConfig(legacy)
 
     expect(config.feedbackStyle).toBe(DEFAULT_BOKEH_UI.feedbackStyle)
+    expect(config.showActionToasts).toBe(DEFAULT_BOKEH_UI.showActionToasts)
     expect(config.quickKeepTrigger).toBe(DEFAULT_BOKEH_UI.quickKeepTrigger)
     expect(config.hasSeenBadgeCoach).toBe(false)
     expect(config.hasSeenFirstBlur).toBe(false)
     expect(config.feedbackStyle).toBe('float')
+    expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
   })
 
@@ -27,6 +29,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     const config = resolveBokehConfig({
       preset: 'distill',
       feedbackStyle: undefined,
+      showActionToasts: 'yes' as never,
       quickKeepTrigger: 'not-a-trigger' as never,
       hasSeenBadgeCoach: null as never,
       hasSeenFirstBlur: 'yes' as never,
@@ -34,6 +37,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
 
     expect(config.preset).toBe('distill')
     expect(config.feedbackStyle).toBe('float')
+    expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
     expect(config.hasSeenBadgeCoach).toBe(false)
     expect(config.hasSeenFirstBlur).toBe(false)
@@ -43,12 +47,14 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     const config = resolveBokehConfig({
       preset: 'balanced',
       feedbackStyle: 'haptics',
+      showActionToasts: false,
       quickKeepTrigger: 'action_button',
       hasSeenBadgeCoach: true,
       hasSeenFirstBlur: true,
     })
 
     expect(config.feedbackStyle).toBe('haptics')
+    expect(config.showActionToasts).toBe(false)
     expect(config.quickKeepTrigger).toBe('action_button')
     expect(config.hasSeenBadgeCoach).toBe(true)
     expect(config.hasSeenFirstBlur).toBe(true)

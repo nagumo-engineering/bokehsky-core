@@ -48,6 +48,10 @@ export type BokehUiPrefs = {
    */
   feedbackStyle: BokehFeedbackStyle
   /**
+   * Success toasts for Keep / blur adjust / focus restore (errors always show).
+   */
+  showActionToasts: boolean
+  /**
    * One-tap / long-press Keep in focus shortcut. Protection ON only;
    * removal stays on the post menu and Focus Management.
    */
@@ -73,6 +77,7 @@ export type BokehConfigStored = {
   showFocusIndicator?: boolean
   showDebugHud?: boolean
   feedbackStyle?: BokehFeedbackStyle
+  showActionToasts?: boolean
   quickKeepTrigger?: BokehQuickKeepTrigger
   hasSeenBadgeCoach?: boolean
   hasSeenFirstBlur?: boolean
@@ -122,6 +127,7 @@ export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   showFocusIndicator: true,
   showDebugHud: false,
   feedbackStyle: 'float',
+  showActionToasts: true,
   quickKeepTrigger: 'badge_longpress',
   hasSeenBadgeCoach: false,
   hasSeenFirstBlur: false,
@@ -185,6 +191,10 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
     feedbackStyle: isBokehFeedbackStyle(stored?.feedbackStyle)
       ? stored.feedbackStyle
       : DEFAULT_BOKEH_UI.feedbackStyle,
+    showActionToasts:
+      typeof stored?.showActionToasts === 'boolean'
+        ? stored.showActionToasts
+        : DEFAULT_BOKEH_UI.showActionToasts,
     quickKeepTrigger: isBokehQuickKeepTrigger(stored?.quickKeepTrigger)
       ? stored.quickKeepTrigger
       : DEFAULT_BOKEH_UI.quickKeepTrigger,
@@ -257,6 +267,9 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.feedbackStyle !== DEFAULT_BOKEH_UI.feedbackStyle) {
     stored.feedbackStyle = config.feedbackStyle
+  }
+  if (config.showActionToasts !== DEFAULT_BOKEH_UI.showActionToasts) {
+    stored.showActionToasts = config.showActionToasts
   }
   if (config.quickKeepTrigger !== DEFAULT_BOKEH_UI.quickKeepTrigger) {
     stored.quickKeepTrigger = config.quickKeepTrigger

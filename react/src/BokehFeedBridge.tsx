@@ -215,8 +215,12 @@ function BokehFeedBridgeInner<T>({
     onNegativeSignal: (target, reason, meta) => {
       void bokeh.applyNegative(target, reason, {
         inertial: meta?.inertial,
-        placement: 'edge',
-        sign: 1,
+        /*
+         * Flick / pass-through commits after the cell left the viewport —
+         * anchor a − glyph at the header boundary, not the off-screen cell.
+         */
+        placement: 'edgeTop',
+        sign: -1,
       })
     },
     onDeepRead: target => {

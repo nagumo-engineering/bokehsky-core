@@ -252,36 +252,48 @@ export async function getAllEntityPenalties(
 }
 
 export async function decayPenalties(db: NoiseDatabase): Promise<void> {
+  await loadStore()
   const now = Date.now()
-  const rows = await readAllEntities(db)
-  for (const row of rows) {
+  let changed = false
+  /*
+   * Batch in memory, then a single persist — never await per-row
+   * persistEntities() (300ms debounce each) or cold start stalls for minutes.
+   */
+  for (const row of [...entities.values()]) {
     const penalty_score = decayPenaltyScore(
       row.penalty_score,
       row.last_signal_at,
       now,
     )
     if (penalty_score <= 0) {
-      await deleteEntity(db, row.entity_id)
+      if (entities.delete(row.entity_id)) changed = true
       continue
     }
-    await writeEntity(db, {
+    entities.set(row.entity_id, {
       ...row,
       penalty_score,
       last_signal_at: now,
     })
+    changed = true
   }
+  if (!changed) return
+  await enforceEntityCap()
+  await persistEntities()
 }
 
 export async function cleanupOldEntities(db: NoiseDatabase): Promise<number> {
+  await loadStore()
   const cutoff = Date.now() - CLEANUP_MAX_AGE_MS
-  const rows = await readAllEntities(db)
-  const stale = rows.filter(
-    row => row.last_signal_at <= cutoff && row.penalty_score <= DECAY_FLOOR,
-  )
-  for (const row of stale) {
-    await deleteEntity(db, row.entity_id)
+  let removed = 0
+  for (const row of [...entities.values()]) {
+    if (row.last_signal_at <= cutoff && row.penalty_score <= DECAY_FLOOR) {
+      if (entities.delete(row.entity_id)) removed += 1
+    }
   }
-  return stale.length
+  if (removed > 0) {
+    await persistEntities()
+  }
+  return removed
 }
 
 export async function resetPenalty(

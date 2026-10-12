@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import {InteractionManager} from 'react-native'
 import {
   clearAllDebugDeltas,
   clearDebugDelta,
@@ -47,11 +48,15 @@ const DECAY_INTERVAL_MS = 30 * 60 * 1000
 const PULSE_MS = 1400
 
 export type BokehFeedbackOptions = {
-  /** Pass-through under high |v| — skip Float, keep haptic when style allows. */
+  /**
+   * Pass-through under high |v|: skip legacy `edge` float/pulse, suppress
+   * haptics. `edgeTop` float still shows so viewport-boundary feedback is
+   * visible after the cell has left the screen.
+   */
   inertial?: boolean
-  /** Badge stepper sign; pass-through defaults to +1. */
+  /** Badge stepper / pass-through sign. Flick attenuation uses -1. */
   sign?: 1 | -1
-  placement?: 'edge' | 'badge'
+  placement?: 'edge' | 'edgeTop' | 'badge'
   /** Keep shield float vs stage +/- . Defaults to step. */
   kind?: 'step' | 'keep'
 }
@@ -251,9 +256,16 @@ export function BokehProvider({
       const placement = options?.placement ?? 'edge'
       const sign = options?.sign ?? 1
       const kind = options?.kind ?? 'step'
-      const skipFeedback = Boolean(options?.inertial && placement === 'edge')
+      const inertial = Boolean(options?.inertial)
+      /*
+       * Legacy `edge` float/pulse stays suppressed under inertia. Viewport
+       * `edgeTop` float always fires so pass-through remains perceptible.
+       */
+      const skipFloat = inertial && placement === 'edge'
+      const skipPulse = inertial && placement !== 'badge'
+      const skipHaptic = inertial
 
-      if (kind === 'step' && style === 'pulse' && postUri && !skipFeedback) {
+      if (kind === 'step' && style === 'pulse' && postUri && !skipPulse) {
         const next = new Set<string>(pulseUrisRef.current)
         next.add(postUri)
         pulseUrisRef.current = next
@@ -268,12 +280,12 @@ export function BokehProvider({
         }, PULSE_MS)
       }
 
-      if (style === 'float' && !skipFeedback) {
+      if (style === 'float' && !skipFloat) {
         emitBokehFeedback({sign, placement, kind})
       }
 
       if (
-        !skipFeedback &&
+        !skipHaptic &&
         (style === 'float' || style === 'pulse' || style === 'haptics')
       ) {
         playHaptic?.('Light')
@@ -296,6 +308,7 @@ export function BokehProvider({
 
   useEffect(() => {
     let cancelled = false
+    let maintenanceTask: {cancel: () => void} | null = null
     async function boot() {
       try {
         const [nextConfig] = await Promise.all([
@@ -303,17 +316,28 @@ export function BokehProvider({
           persistence.initialize(),
         ])
         if (!cancelled) setConfig(nextConfig)
-        await persistence.decayPenalties()
-        await persistence.cleanupOldEntities()
         if (!cancelled) {
           /*
-           * Hydrate the in-memory penalty store before flipping `ready`.
-           * Shells hide session content while `!ready` to avoid a clear → blur
-           * flash on the first paint after cold start.
+           * Hydrate scores, then unblock the feed immediately. Decay / cleanup
+           * run after interactions so cold start never waits on N×persist.
            */
           await reloadNow()
           setReady(true)
         }
+        if (cancelled) return
+        maintenanceTask = InteractionManager.runAfterInteractions(() => {
+          void (async () => {
+            try {
+              await persistence.decayPenalties()
+              await persistence.cleanupOldEntities()
+              if (!cancelled) await reloadNow()
+            } catch (e) {
+              logger?.debug?.('bokeh: deferred decay failed', {
+                message: String(e),
+              })
+            }
+          })()
+        })
       } catch (e) {
         logger?.warn('bokeh: failed to initialize', {message: String(e)})
         if (!cancelled) setReady(true)
@@ -322,6 +346,7 @@ export function BokehProvider({
     void boot()
     return () => {
       cancelled = true
+      maintenanceTask?.cancel()
     }
   }, [configApi, logger, persistence, reloadNow])
 

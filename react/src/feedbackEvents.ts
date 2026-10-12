@@ -3,7 +3,8 @@
  * One active event at a time (last-write wins) — no per-cell mounts.
  */
 
-export type BokehFeedbackPlacement = 'edge' | 'badge'
+/** `edgeTop` = viewport header boundary; `edge` = legacy top-right; `badge` = badge column. */
+export type BokehFeedbackPlacement = 'edge' | 'edgeTop' | 'badge'
 
 export type BokehFeedbackKind = 'step' | 'keep'
 
