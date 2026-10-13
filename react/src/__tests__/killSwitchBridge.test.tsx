@@ -126,7 +126,8 @@ describe('BokehFeedBridge kill-switch degradation', () => {
     render(
       <BokehFeedBridge getTarget={() => undefined} host={host}>
         {({onItemVisibilityChange}) => {
-          onItemVisibilityChange({uri: 'at://x'}, true, 0)
+          // Bypass path omits the handler so host List can skip viewability.
+          expect(onItemVisibilityChange).toBeUndefined()
           visibilityCalls += 1
           return <Text testID="cycle-plain">ok</Text>
         }}

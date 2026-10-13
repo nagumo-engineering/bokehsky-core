@@ -104,6 +104,7 @@ export {
   flushPenaltyLogPersists,
   getPenaltyEventsSnapshot,
   listPenaltyEvents,
+  setPenaltyLogAccountScope,
   subscribePenaltyLog,
   type BokehPenaltyAction,
   type BokehPenaltyEvent,
@@ -117,6 +118,19 @@ export {
 } from './killSwitch'
 
 export {
+  bokehStorageKey,
+  createAccountScope,
+  createGuestScope,
+  createUnsetScope,
+  legacyBokehStorageKey,
+  scopeFromViewerDid,
+  scopesEqual,
+  LEGACY_BOKEH_KEYS,
+  type BokehScopeMode,
+  type BokehStorageLeaf,
+} from './accountScope'
+
+export {
   __resetBokehStoreForTests,
   __setMaxPenaltyEntitiesForTests,
   addPenalty,
@@ -128,6 +142,7 @@ export {
   decayPenalties,
   flushPendingPersists,
   getAllEntityPenalties,
+  getBokehAccountScope,
   getDatabase,
   getEntityPenalties,
   initializeDatabase,
@@ -140,6 +155,7 @@ export {
   removeFromSanctuary,
   resetAllPenalties,
   resetPenalty,
+  setBokehAccountScope,
   setEntityPenaltyScore,
   syncSanctuary,
   unpinPost,

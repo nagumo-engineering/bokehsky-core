@@ -26,6 +26,8 @@ import {
   replacePenalties,
   replacePinnedPosts,
   replaceSanctuary,
+  resetMotionHud,
+  setBokehAccountScope,
   setPenaltyViewerDid,
   setPulseUris,
   STAGE_PENALTY_FLOOR,
@@ -41,6 +43,7 @@ import {
 } from '@bokehsky/core'
 
 import {emitBokehFeedback} from './feedbackEvents'
+import {clearAllPostRevealed} from './revealedCache'
 import type {
   BokehConfigApi,
   BokehHapticStrength,
@@ -246,10 +249,6 @@ export function BokehProvider({
     reject: (error: unknown) => void
   }>>([])
 
-  useEffect(() => {
-    setPenaltyViewerDid(viewerDid)
-  }, [viewerDid])
-
   const reloadNow = useCallback(async () => {
     const [nextPenalties, nextSanctuary, nextPinned] = await Promise.all([
       persistence.getAllEntityPenalties(),
@@ -426,22 +425,41 @@ export function BokehProvider({
     let cancelled = false
     let maintenanceTask: {cancel: () => void} | null = null
     async function boot() {
+      setReady(false)
       try {
+        /*
+         * Account switch / logout: flush+rebind KV scope, drop in-memory
+         * caches so the previous DID cannot leak into the next session.
+         */
+        setPenaltyViewerDid(viewerDid)
+        clearAllDebugDeltas()
+        clearAllPostRevealed()
+        resetMotionHud()
+        setPulseUris(new Set())
+        replacePenalties(new Map())
+        replaceSanctuary(new Set())
+        replacePinnedPosts(new Set())
+
+        await setBokehAccountScope(viewerDid)
+        await configApi.setAccountScope(viewerDid)
+        if (cancelled) return
+
         const [nextConfig] = await Promise.all([
           configApi.load(),
           persistence.initialize(),
         ])
-        if (!cancelled) setConfig(nextConfig)
-        if (!cancelled) {
-          /*
-           * Hydrate scores, then unblock the feed immediately. Decay / cleanup
-           * run after interactions so cold start never waits on N×persist.
-           */
-          await reloadNow()
-          await listPenaltyEvents()
-          setReady(true)
-        }
         if (cancelled) return
+        setConfig(nextConfig)
+        /*
+         * Hydrate scores, then unblock the feed immediately. Decay / cleanup
+         * run after interactions so cold start never waits on N×persist.
+         */
+        await reloadNow()
+        await listPenaltyEvents()
+        if (cancelled) return
+        setReady(true)
+
+        if (!nextConfig.enabled) return
         maintenanceTask = InteractionManager.runAfterInteractions(() => {
           void (async () => {
             try {
@@ -465,7 +483,7 @@ export function BokehProvider({
       cancelled = true
       maintenanceTask?.cancel()
     }
-  }, [configApi, logger, persistence, reloadNow])
+  }, [viewerDid, configApi, logger, persistence, reloadNow])
 
   useEffect(() => {
     if (!ready || !config.enabled) return

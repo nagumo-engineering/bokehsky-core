@@ -113,20 +113,24 @@ export type BokehFeedBridgeHost = {
   ErrorBoundary: React.ComponentType<any>
 }
 
+type VisibilityChangeHandler<T> = (
+  item: T,
+  isVisible: boolean,
+  index: number,
+) => void
+
 type BridgeChildren<T> = (motion: {
-  onItemVisibilityChange: (
-    item: T,
-    isVisible: boolean,
-    index: number,
-  ) => void
+  /**
+   * Undefined when Bokeh is off / killed so host List can skip registering
+   * a visibility viewability pair entirely.
+   */
+  onItemVisibilityChange?: VisibilityChangeHandler<T>
 }) => React.ReactNode
 
 /** Cap JS-bridge rate during fast flings (~30Hz). */
 const SCROLL_BRIDGE_THROTTLE_MS = 32
 /** Ignore sub-pixel jitter between throttled samples. */
 const SCROLL_BRIDGE_MIN_DELTA_Y = 6
-
-const NOOP_VISIBILITY = () => {}
 
 /**
  * Stable callback whose identity never changes; always invokes the latest `fn`.
@@ -143,7 +147,7 @@ function useNonReactiveCallback<T extends (...args: never[]) => unknown>(
 }
 
 function plainFeedChildren<T>(children: BridgeChildren<T>): React.ReactNode {
-  return children({onItemVisibilityChange: NOOP_VISIBILITY})
+  return children({})
 }
 
 /**

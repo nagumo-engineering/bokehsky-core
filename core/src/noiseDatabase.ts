@@ -9,23 +9,31 @@ import {
   type PositiveReason,
 } from './stage'
 import {
+  bokehStorageKey,
+  createUnsetScope,
+  legacyBokehStorageKey,
+  scopeFromViewerDid,
+  scopesEqual,
+  type BokehScopeMode,
+} from './accountScope'
+import {
   __resetPenaltyLogForTests,
   bindPenaltyLogKvStore,
   flushPenaltyLogPersists,
+  setPenaltyLogAccountScope,
 } from './penaltyLog'
 import {
   canPruneSanctuary,
   type GraphFetchResult,
 } from './sanctuarySync'
 
-const STORE_KEY = 'bokehsky.noise_entities'
-const SANCTUARY_KEY = 'bokehsky.sanctuary_entities'
-const PINNED_POSTS_KEY = 'bokehsky.pinned_posts'
 const CLEANUP_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 const SANCTUARY_SYNC_PAGES = 10
 /** Hard cap on persisted penalty entities (lowest score, then oldest first). */
 const DEFAULT_MAX_PENALTY_ENTITIES = 4000
 let maxPenaltyEntities = DEFAULT_MAX_PENALTY_ENTITIES
+/** Active account scope for noise / sanctuary / pinned KV keys. */
+let accountScope: BokehScopeMode = createUnsetScope()
 
 export type BokehKvStore = {
   getItem(key: string): Promise<string | null>
@@ -83,6 +91,50 @@ let sanctuaryCache = new Set<string>()
 let sanctuaryHydrated = false
 let pinnedPosts = new Set<string>()
 let pinnedPostsHydrated = false
+
+function clearInMemoryNoiseState(): void {
+  entities = new Map()
+  sanctuary = new Map()
+  sanctuaryCache = new Set()
+  sanctuaryHydrated = false
+  pinnedPosts = new Set()
+  pinnedPostsHydrated = false
+  storeReady = false
+  initialized = false
+}
+
+/**
+ * Bind noise / sanctuary / pinned / penalty-log persistence to a viewer DID.
+ * Flushes the previous scope, clears memory, then hydrates the next account
+ * (or stays empty for guest / logged-out).
+ */
+export async function setBokehAccountScope(
+  viewerDid: string | undefined | null,
+): Promise<void> {
+  const next = scopeFromViewerDid(viewerDid)
+  if (scopesEqual(accountScope, next) && initialized && storeReady) {
+    await setPenaltyLogAccountScope(viewerDid)
+    return
+  }
+  if (accountScope.kind === 'unset' || accountScope.kind === 'account') {
+    try {
+      await flushPendingPersists()
+    } catch {
+      /* Best-effort: still switch so the new account is not polluted. */
+    }
+  } else {
+    await cancelPendingPersists()
+  }
+  clearInMemoryNoiseState()
+  accountScope = next
+  await setPenaltyLogAccountScope(viewerDid)
+  await loadStore()
+  initialized = true
+}
+
+export function getBokehAccountScope(): BokehScopeMode {
+  return accountScope
+}
 
 export async function initializeDatabase(): Promise<void> {
   if (initialized) return
@@ -480,13 +532,44 @@ async function enforceEntityCap(): Promise<void> {
   }
 }
 
+async function readLeafOrMigrate(
+  store: BokehKvStore,
+  leaf: 'noise_entities' | 'sanctuary_entities' | 'pinned_posts',
+): Promise<string | null> {
+  const key = bokehStorageKey(accountScope, leaf)
+  if (!key) return null
+  const scoped = await store.getItem(key)
+  if (scoped != null) return scoped
+  /*
+   * One-time claim of pre-scope global data into this account, then drop
+   * the legacy key so a later account cannot inherit it.
+   */
+  if (accountScope.kind !== 'account') return null
+  const legacyKey = legacyBokehStorageKey(leaf)
+  const legacy = await store.getItem(legacyKey)
+  if (legacy == null) return null
+  await store.setItem(key, legacy)
+  await store.removeItem(legacyKey)
+  return legacy
+}
+
 async function loadStore(): Promise<void> {
   if (storeReady) return
+  if (accountScope.kind === 'guest') {
+    entities = new Map()
+    sanctuary = new Map()
+    sanctuaryCache = new Set()
+    sanctuaryHydrated = true
+    pinnedPosts = new Set()
+    pinnedPostsHydrated = true
+    storeReady = true
+    return
+  }
   const store = requireKvStore()
   const [rawEntities, rawSanctuary, rawPinned] = await Promise.all([
-    store.getItem(STORE_KEY),
-    store.getItem(SANCTUARY_KEY),
-    store.getItem(PINNED_POSTS_KEY),
+    readLeafOrMigrate(store, 'noise_entities'),
+    readLeafOrMigrate(store, 'sanctuary_entities'),
+    readLeafOrMigrate(store, 'pinned_posts'),
   ])
   if (rawEntities) {
     try {
@@ -495,6 +578,8 @@ async function loadStore(): Promise<void> {
     } catch {
       entities = new Map()
     }
+  } else {
+    entities = new Map()
   }
   if (rawSanctuary) {
     try {
@@ -503,6 +588,8 @@ async function loadStore(): Promise<void> {
     } catch {
       sanctuary = new Map()
     }
+  } else {
+    sanctuary = new Map()
   }
   sanctuaryCache = new Set(sanctuary.keys())
   sanctuaryHydrated = true
@@ -577,10 +664,13 @@ async function flushPersistEntities(): Promise<void> {
   const waiters = entitiesPersistWaiters
   entitiesPersistWaiters = []
   try {
-    await requireKvStore().setItem(
-      STORE_KEY,
-      JSON.stringify([...entities.values()]),
-    )
+    const key = bokehStorageKey(accountScope, 'noise_entities')
+    if (key) {
+      await requireKvStore().setItem(
+        key,
+        JSON.stringify([...entities.values()]),
+      )
+    }
     for (const waiter of waiters) waiter.resolve()
   } catch (error) {
     for (const waiter of waiters) waiter.reject(error)
@@ -592,10 +682,13 @@ async function flushPersistSanctuary(): Promise<void> {
   const waiters = sanctuaryPersistWaiters
   sanctuaryPersistWaiters = []
   try {
-    await requireKvStore().setItem(
-      SANCTUARY_KEY,
-      JSON.stringify([...sanctuary.values()]),
-    )
+    const key = bokehStorageKey(accountScope, 'sanctuary_entities')
+    if (key) {
+      await requireKvStore().setItem(
+        key,
+        JSON.stringify([...sanctuary.values()]),
+      )
+    }
     for (const waiter of waiters) waiter.resolve()
   } catch (error) {
     for (const waiter of waiters) waiter.reject(error)
@@ -607,10 +700,10 @@ async function flushPersistPinnedPosts(): Promise<void> {
   const waiters = pinnedPersistWaiters
   pinnedPersistWaiters = []
   try {
-    await requireKvStore().setItem(
-      PINNED_POSTS_KEY,
-      JSON.stringify([...pinnedPosts]),
-    )
+    const key = bokehStorageKey(accountScope, 'pinned_posts')
+    if (key) {
+      await requireKvStore().setItem(key, JSON.stringify([...pinnedPosts]))
+    }
     for (const waiter of waiters) waiter.resolve()
   } catch (error) {
     for (const waiter of waiters) waiter.reject(error)
@@ -784,21 +877,19 @@ export async function __resetBokehStoreForTests(): Promise<void> {
     )
   }
   await cancelPendingPersists()
-  entities = new Map()
-  sanctuary = new Map()
-  sanctuaryCache = new Set()
-  sanctuaryHydrated = false
-  pinnedPosts = new Set()
-  pinnedPostsHydrated = false
-  storeReady = false
-  initialized = false
+  clearInMemoryNoiseState()
   maxPenaltyEntities = DEFAULT_MAX_PENALTY_ENTITIES
   const store = requireKvStore()
-  await Promise.all([
-    store.removeItem(STORE_KEY),
-    store.removeItem(SANCTUARY_KEY),
-    store.removeItem(PINNED_POSTS_KEY),
-  ])
+  const keys = [
+    bokehStorageKey(accountScope, 'noise_entities'),
+    bokehStorageKey(accountScope, 'sanctuary_entities'),
+    bokehStorageKey(accountScope, 'pinned_posts'),
+    legacyBokehStorageKey('noise_entities'),
+    legacyBokehStorageKey('sanctuary_entities'),
+    legacyBokehStorageKey('pinned_posts'),
+  ].filter((key): key is string => Boolean(key))
+  await Promise.all([...new Set(keys)].map(key => store.removeItem(key)))
+  accountScope = createUnsetScope()
   await __resetPenaltyLogForTests()
 }
 

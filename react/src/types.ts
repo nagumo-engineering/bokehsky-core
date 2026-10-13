@@ -12,6 +12,11 @@ import type {
 export type BokehConfigApi = {
   get(): BokehConfig
   load(): Promise<BokehConfig>
+  /**
+   * Bind config KV to a viewer DID (or guest memory-only). Must run before
+   * `load` when the signed-in account changes.
+   */
+  setAccountScope(viewerDid: string | undefined): Promise<BokehConfig>
   subscribe(listener: (config: BokehConfig) => void): () => void
   setPreset(preset: BokehPresetId): Promise<BokehConfig>
   setOverrides(overrides: Partial<BokehMotionParams>): Promise<BokehConfig>
