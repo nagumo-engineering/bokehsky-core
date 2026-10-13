@@ -14,26 +14,41 @@ import {
   type SignalTarget,
 } from '@bokehsky/core'
 
-export function useTargetPenaltyScore(target: SignalTarget): number {
+/** No-op subscribe for Master OFF — avoids penalty-store fanout per cell. */
+const subscribeNoop = () => () => {}
+
+export function useTargetPenaltyScore(
+  target: SignalTarget,
+  active = true,
+): number {
   const targetRef = useRef(target)
   targetRef.current = target
+  const activeRef = useRef(active)
+  activeRef.current = active
   return useSyncExternalStore(
-    subscribePenaltyStore,
-    () => getTargetPenaltyScore(targetRef.current),
+    active ? subscribePenaltyStore : subscribeNoop,
+    () =>
+      activeRef.current ? getTargetPenaltyScore(targetRef.current) : 0,
     () => 0,
   )
 }
 
-export function useTargetStage(target: SignalTarget): BokehStage {
-  return penaltyToStage(useTargetPenaltyScore(target))
+export function useTargetStage(
+  target: SignalTarget,
+  active = true,
+): BokehStage {
+  return penaltyToStage(useTargetPenaltyScore(target, active))
 }
 
-export function useIsPulsing(postUri: string): boolean {
+export function useIsPulsing(postUri: string, active = true): boolean {
   const uriRef = useRef(postUri)
   uriRef.current = postUri
+  const activeRef = useRef(active)
+  activeRef.current = active
   return useSyncExternalStore(
-    subscribePenaltyStore,
+    active ? subscribePenaltyStore : subscribeNoop,
     () => {
+      if (!activeRef.current) return false
       const uri = uriRef.current
       if (!uri) return false
       return getPenaltyStoreState().pulseUris.has(uri)
@@ -42,12 +57,15 @@ export function useIsPulsing(postUri: string): boolean {
   )
 }
 
-export function useIsProtectedDid(did: string): boolean {
+export function useIsProtectedDid(did: string, active = true): boolean {
   const didRef = useRef(did)
   didRef.current = did
+  const activeRef = useRef(active)
+  activeRef.current = active
   return useSyncExternalStore(
-    subscribePenaltyStore,
+    active ? subscribePenaltyStore : subscribeNoop,
     () => {
+      if (!activeRef.current) return false
       const id = didRef.current
       if (!id) return false
       return getPenaltyStoreState().sanctuary.has(id)
@@ -56,12 +74,15 @@ export function useIsProtectedDid(did: string): boolean {
   )
 }
 
-export function useIsPinnedUri(uri: string): boolean {
+export function useIsPinnedUri(uri: string, active = true): boolean {
   const uriRef = useRef(uri)
   uriRef.current = uri
+  const activeRef = useRef(active)
+  activeRef.current = active
   return useSyncExternalStore(
-    subscribePenaltyStore,
+    active ? subscribePenaltyStore : subscribeNoop,
     () => {
+      if (!activeRef.current) return false
       const id = uriRef.current
       if (!id) return false
       return getPenaltyStoreState().pinnedPostUris.has(id)

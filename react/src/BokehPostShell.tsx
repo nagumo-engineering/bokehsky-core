@@ -216,7 +216,8 @@ function BokehPostShellInner({
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
-  const penalty = useTargetPenaltyScore(target)
+  const featureOn = config.enabled
+  const penalty = useTargetPenaltyScore(target, featureOn)
   /*
    * Guests cannot reveal or adjust stages — never apply blur from leftover
    * device penalties while logged out.
@@ -227,13 +228,13 @@ function BokehPostShellInner({
    * Hide content for signed-in viewers so cold start never flashes clear → blur.
    * Master OFF skips the gate so official cells stay fully visible.
    */
-  const pendingHydration = hasSession && !ready && config.enabled
+  const pendingHydration = hasSession && !ready && featureOn
   const stage = hasSession ? penaltyToStage(penalty) : (0 as BokehStage)
   const prevPenaltyRef = useRef(penalty)
   const isDeepRead = useIsDeepReadPending(item.uri)
-  const pulsingRaw = useIsPulsing(item.uri)
+  const pulsingRaw = useIsPulsing(item.uri, featureOn)
   const pulsing = hasSession && pulsingRaw
-  const isMutual = useIsProtectedDid(target.authorDid)
+  const isMutual = useIsProtectedDid(target.authorDid, featureOn)
 
   useEffect(() => {
     if (penalty > prevPenaltyRef.current) {
@@ -524,10 +525,11 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   const target = itemToSignalTarget(item)
   const targetRef = useRef(target)
   targetRef.current = target
-  const penalty = useTargetPenaltyScore(target)
+  const featureOn = config.enabled
+  const penalty = useTargetPenaltyScore(target, featureOn)
   const stage = penaltyToStage(penalty)
-  const isSanctuary = useIsProtectedDid(target.authorDid)
-  const isPinned = useIsPinnedUri(target.postUri)
+  const isSanctuary = useIsProtectedDid(target.authorDid, featureOn)
+  const isPinned = useIsPinnedUri(target.postUri, featureOn)
 
   const isMine =
     item.isAuthor ??
@@ -535,7 +537,7 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   const hasSession = Boolean(viewerDid)
   const show =
     Boolean(target.authorDid) &&
-    config.enabled &&
+    featureOn &&
     config.showFocusIndicator &&
     hasSession &&
     !isMine &&
