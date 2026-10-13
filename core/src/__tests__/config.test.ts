@@ -18,6 +18,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.feedbackStyle).toBe(DEFAULT_BOKEH_UI.feedbackStyle)
     expect(config.showActionToasts).toBe(DEFAULT_BOKEH_UI.showActionToasts)
     expect(config.quickKeepTrigger).toBe(DEFAULT_BOKEH_UI.quickKeepTrigger)
+    expect(config.penalizeFastScrolling).toBe(false)
     expect(config.hasSeenBadgeCoach).toBe(false)
     expect(config.hasSeenFirstBlur).toBe(false)
     expect(config.feedbackStyle).toBe('float')
@@ -31,6 +32,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
       feedbackStyle: undefined,
       showActionToasts: 'yes' as never,
       quickKeepTrigger: 'not-a-trigger' as never,
+      penalizeFastScrolling: 'yes' as never,
       hasSeenBadgeCoach: null as never,
       hasSeenFirstBlur: 'yes' as never,
     })
@@ -39,6 +41,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.feedbackStyle).toBe('float')
     expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
+    expect(config.penalizeFastScrolling).toBe(false)
     expect(config.hasSeenBadgeCoach).toBe(false)
     expect(config.hasSeenFirstBlur).toBe(false)
   })
@@ -49,6 +52,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
       feedbackStyle: 'haptics',
       showActionToasts: false,
       quickKeepTrigger: 'action_button',
+      penalizeFastScrolling: true,
       hasSeenBadgeCoach: true,
       hasSeenFirstBlur: true,
     })
@@ -56,6 +60,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.feedbackStyle).toBe('haptics')
     expect(config.showActionToasts).toBe(false)
     expect(config.quickKeepTrigger).toBe('action_button')
+    expect(config.penalizeFastScrolling).toBe(true)
     expect(config.hasSeenBadgeCoach).toBe(true)
     expect(config.hasSeenFirstBlur).toBe(true)
   })

@@ -32,6 +32,7 @@ const ITEM: FeedItem = {uri: TARGET.postUri}
 function makeSensor(options?: {
   getStage?: (target: SignalTarget) => 0 | 1 | 2 | 3
   params?: typeof DEFAULT_BOKEH_CONFIG
+  penalizeFastScrolling?: boolean
 }) {
   const onNegativeSignal = jest.fn()
   const onPassThroughFeedback = jest.fn()
@@ -46,6 +47,9 @@ function makeSensor(options?: {
       onDoubleTake,
       getStage: options?.getStage ?? (() => 0),
       params: options?.params ?? DEFAULT_BOKEH_CONFIG,
+      penalizeFastScrolling:
+        options?.penalizeFastScrolling ??
+        DEFAULT_BOKEH_CONFIG.penalizeFastScrolling,
       enabled: true,
     }),
   )
@@ -249,9 +253,10 @@ describe('useMotionSensor physical judgment', () => {
     expect(stage3.onDeepRead).not.toHaveBeenCalled()
   })
 
-  it('inertia band: |v|=4.5 skips flick when passThroughDecay is false', () => {
+  it('inertia band: feedback fires, ledger skipped when penalizeFastScrolling is off', () => {
     const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor({
       params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: false},
+      penalizeFastScrolling: false,
     })
 
     act(() => {
@@ -266,11 +271,103 @@ describe('useMotionSensor physical judgment', () => {
       api.onItemVisibilityChange(ITEM, false, 0)
     })
 
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
+    expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
+      inertial: true,
+    })
+    expect(onNegativeSignal).not.toHaveBeenCalled()
+
     act(() => {
       jest.advanceTimersByTime(3000)
     })
-    expect(onPassThroughFeedback).not.toHaveBeenCalled()
     expect(onNegativeSignal).not.toHaveBeenCalled()
+  })
+
+  it('inertia band: ledger commits when penalizeFastScrolling is on', () => {
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor({
+      params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: false},
+      penalizeFastScrolling: true,
+    })
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 4.5)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
+      inertial: true,
+    })
+
+    act(() => {
+      jest.advanceTimersByTime(DEFAULT_BOKEH_CONFIG.pendingFlickMs)
+    })
+    expect(onNegativeSignal).toHaveBeenCalledTimes(1)
+    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick', {
+      inertial: true,
+    })
+  })
+
+  it('inertia band: passThroughDecay still commits ledger without toggle', () => {
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor({
+      params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: true},
+      penalizeFastScrolling: false,
+    })
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, 4.5)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
+
+    act(() => {
+      jest.advanceTimersByTime(DEFAULT_BOKEH_CONFIG.pendingFlickMs)
+    })
+    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick', {
+      inertial: true,
+    })
+  })
+
+  it('flick: upward leave (|v|) also arms pass-through', () => {
+    const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor()
+
+    act(() => {
+      api.reportScrollY(200)
+      api.onItemVisibilityChange(ITEM, true, 0)
+    })
+    act(() => {
+      jest.advanceTimersByTime(50)
+    })
+    applyVelocity(api, 200, -2.0)
+    act(() => {
+      api.onItemVisibilityChange(ITEM, false, 0)
+    })
+
+    expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
+    expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
+      inertial: false,
+    })
+
+    act(() => {
+      jest.advanceTimersByTime(DEFAULT_BOKEH_CONFIG.pendingFlickMs)
+    })
+    expect(onNegativeSignal).toHaveBeenCalledWith(TARGET, 'flick', {
+      inertial: false,
+    })
   })
 
   it('bounce lock: scrollY=30 blocks flick judgment', () => {

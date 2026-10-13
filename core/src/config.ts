@@ -43,8 +43,9 @@ export type BokehMotionParams = {
   /** Min |v| (with short dwell) to enqueue a flick candidate. */
   minVelocityPxMs: number
   /**
-   * When true (distill), inertial exits still enqueue flick candidates.
-   * When false (balanced / silent_reader), inertia is noise-cancelled.
+   * When true (distill), inertial leave always commits the pass-through
+   * penalty. When false, ledger commit on inertial leave follows the
+   * `penalizeFastScrolling` UI pref (feedback still fires either way).
    */
   passThroughDecay: boolean
 }
@@ -77,6 +78,13 @@ export type BokehUiPrefs = {
    * removal stays on the post menu and Focus Management.
    */
   quickKeepTrigger: BokehQuickKeepTrigger
+  /**
+   * When true, inertial (fast skim) leave commits the pass-through penalty.
+   * When false (default), inertial leave still fires Light haptic / float
+   * feedback but skips the ledger write unless the preset forces decay
+   * (`passThroughDecay`).
+   */
+  penalizeFastScrolling: boolean
   /** One-time Focus badge coach dismissed. */
   hasSeenBadgeCoach: boolean
   /** One-time first Stage ≥ 1 blur explanation dismissed. */
@@ -106,6 +114,7 @@ export type BokehConfigStored = {
   feedbackStyle?: BokehFeedbackStyle
   showActionToasts?: boolean
   quickKeepTrigger?: BokehQuickKeepTrigger
+  penalizeFastScrolling?: boolean
   hasSeenBadgeCoach?: boolean
   hasSeenFirstBlur?: boolean
 }
@@ -121,8 +130,12 @@ const BALANCED_PARAMS: BokehMotionParams = {
   inertiaVelocityPxMs: 4.0,
   bounceLockY: 50,
   stillVelocityPxMs: 0.35,
-  maxDwellMs: 350,
-  minVelocityPxMs: 1.8,
+  /*
+   * Glance-then-flick window (direction-agnostic |v|). Tuned so everyday
+   * "see briefly, then flick past" flicks still qualify.
+   */
+  maxDwellMs: 450,
+  minVelocityPxMs: 1.5,
   passThroughDecay: false,
 }
 
@@ -133,8 +146,6 @@ export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
   distill: {
     ...BALANCED_PARAMS,
     passThroughDecay: true,
-    maxDwellMs: 400,
-    minVelocityPxMs: 1.5,
   },
   balanced: BALANCED_PARAMS,
   silent_reader: {
@@ -159,6 +170,7 @@ export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   feedbackStyle: 'float',
   showActionToasts: true,
   quickKeepTrigger: 'badge_longpress',
+  penalizeFastScrolling: false,
   hasSeenBadgeCoach: false,
   hasSeenFirstBlur: false,
 }
@@ -229,6 +241,10 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
     quickKeepTrigger: isBokehQuickKeepTrigger(stored?.quickKeepTrigger)
       ? stored.quickKeepTrigger
       : DEFAULT_BOKEH_UI.quickKeepTrigger,
+    penalizeFastScrolling:
+      typeof stored?.penalizeFastScrolling === 'boolean'
+        ? stored.penalizeFastScrolling
+        : DEFAULT_BOKEH_UI.penalizeFastScrolling,
     hasSeenBadgeCoach:
       typeof stored?.hasSeenBadgeCoach === 'boolean'
         ? stored.hasSeenBadgeCoach
@@ -305,6 +321,11 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.quickKeepTrigger !== DEFAULT_BOKEH_UI.quickKeepTrigger) {
     stored.quickKeepTrigger = config.quickKeepTrigger
+  }
+  if (
+    config.penalizeFastScrolling !== DEFAULT_BOKEH_UI.penalizeFastScrolling
+  ) {
+    stored.penalizeFastScrolling = config.penalizeFastScrolling
   }
   if (config.hasSeenBadgeCoach !== DEFAULT_BOKEH_UI.hasSeenBadgeCoach) {
     stored.hasSeenBadgeCoach = config.hasSeenBadgeCoach

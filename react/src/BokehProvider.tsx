@@ -59,9 +59,9 @@ const EDGE_TOP_FLOAT_THROTTLE_MS = 200
 
 export type BokehFeedbackOptions = {
   /**
-   * Pass-through under high |v|: skip legacy `edge` float/pulse and skip
-   * haptics unless Feedback Style is `haptics` (throttled). `edgeTop` float
-   * still shows so viewport-boundary feedback stays visible off-screen.
+   * Pass-through under high |v|: skip legacy `edge` float/pulse.
+   * Light haptic still fires (throttled) so skim feedback is perceptible;
+   * `edgeTop` float still shows for viewport-boundary feedback.
    */
   inertial?: boolean
   /** Focus-degree float: -1 defocus / pass-through, +1 focus restore. */
@@ -316,26 +316,21 @@ export function BokehProvider({
       const inertial = Boolean(options?.inertial)
       /*
        * Legacy `edge` float/pulse stays suppressed under inertia. Viewport
-       * `edgeTop` float fires on leave (throttled) so pass-through stays
-       * perceptible. Haptics-only mode still buzzes under inertia (throttled).
+       * `edgeTop` float fires on leave (throttled). Light haptic always
+       * available under inertia (throttled) so skim is not silent.
        */
       const skipFloat = inertial && placement === 'edge'
       const skipPulse = inertial && placement !== 'badge'
       let skipHaptic = false
       let skipHapticReason: string | undefined
       if (inertial) {
-        if (style === 'haptics') {
-          const now = Date.now()
-          if (
-            now - lastInertialHapticAtRef.current <
-            INERTIAL_HAPTICS_THROTTLE_MS
-          ) {
-            skipHaptic = true
-            skipHapticReason = 'inertial_throttle'
-          }
-        } else {
+        const now = Date.now()
+        if (
+          now - lastInertialHapticAtRef.current <
+          INERTIAL_HAPTICS_THROTTLE_MS
+        ) {
           skipHaptic = true
-          skipHapticReason = `inertial_non_haptics_style:${style}`
+          skipHapticReason = 'inertial_throttle'
         }
       }
 
@@ -376,10 +371,9 @@ export function BokehProvider({
         (style === 'float' || style === 'pulse' || style === 'haptics')
       ) {
         /*
-         * Medium: Keep / stage / flick all need a clear tick. Host
-         * `useBokehHaptics` honors this on Android; official Like stays Light.
+         * Inertial skim: Light + throttle. Keep / stage / normal flick: Medium.
          */
-        if (inertial && style === 'haptics') {
+        if (inertial) {
           lastInertialHapticAtRef.current = Date.now()
         }
         if (typeof __DEV__ !== 'undefined' && __DEV__) {
@@ -388,9 +382,10 @@ export function BokehProvider({
             placement,
             sign,
             inertial,
+            strength: inertial ? 'Light' : 'Medium',
           })
         }
-        playHaptic?.('Medium')
+        playHaptic?.(inertial ? 'Light' : 'Medium')
       } else if (typeof __DEV__ !== 'undefined' && __DEV__ && skipHaptic) {
         console.log('[bokeh:haptic] flashPenalty skip', {
           style,

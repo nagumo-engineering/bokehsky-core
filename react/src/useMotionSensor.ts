@@ -55,6 +55,12 @@ export type MotionSensorOptions<T> = {
   enabled?: boolean
   /** Resolved motion params from BokehConfig. */
   params?: BokehMotionParams
+  /**
+   * UI pref: commit ledger on inertial leave. When false, inertial leave
+   * still fires `onPassThroughFeedback` but skips `onNegativeSignal`
+   * unless `params.passThroughDecay` is true (distill).
+   */
+  penalizeFastScrolling?: boolean
 }
 
 /** @deprecated Prefer reading from BokehConfig / useBokeh().config */
@@ -79,6 +85,8 @@ type DwellEntry = {
 type PendingFlick = {
   target: SignalTarget
   timer: ReturnType<typeof setTimeout>
+  /** |v| at leave time — used so commit still knows if leave was inertial. */
+  inertial: boolean
 }
 
 export function useMotionSensor<T>({
@@ -91,6 +99,7 @@ export function useMotionSensor<T>({
   onHudChange,
   enabled = true,
   params = DEFAULT_BOKEH_CONFIG,
+  penalizeFastScrolling = DEFAULT_BOKEH_CONFIG.penalizeFastScrolling,
 }: MotionSensorOptions<T>): MotionSensorApi<T> {
   const getTargetRef = useRef(getTarget)
   getTargetRef.current = getTarget
@@ -111,6 +120,8 @@ export function useMotionSensor<T>({
   const pausedRef = useRef(false)
   const paramsRef = useRef(params)
   paramsRef.current = params
+  const penalizeFastScrollingRef = useRef(penalizeFastScrolling)
+  penalizeFastScrollingRef.current = penalizeFastScrolling
 
   const isLive = () => enabledRef.current && !pausedRef.current
 
@@ -167,11 +178,18 @@ export function useMotionSensor<T>({
     }
   }
 
-  const commitPendingFlick = (target: SignalTarget) => {
+  const commitPendingFlick = (target: SignalTarget, inertial: boolean) => {
     pendingFlickRef.current.delete(target.postUri)
     if (!isLive()) return
-    const inertial =
-      absVelocity() >= paramsRef.current.inertiaVelocityPxMs
+    /*
+     * Feedback already fired at enqueue. Inertial leave skips the ledger
+     * unless the preset forces decay or the user toggled penalize-fast.
+     */
+    const allowLedger =
+      !inertial ||
+      paramsRef.current.passThroughDecay ||
+      penalizeFastScrollingRef.current
+    if (!allowLedger) return
     onNegativeSignalRef.current(target, 'flick', {inertial})
   }
 
@@ -181,9 +199,9 @@ export function useMotionSensor<T>({
       absVelocity() >= paramsRef.current.inertiaVelocityPxMs
     onPassThroughFeedbackRef.current?.(target, {inertial})
     const timer = setTimeout(() => {
-      commitPendingFlick(target)
+      commitPendingFlick(target, inertial)
     }, paramsRef.current.pendingFlickMs)
-    pendingFlickRef.current.set(target.postUri, {target, timer})
+    pendingFlickRef.current.set(target.postUri, {target, timer, inertial})
   }
 
   const armDoubleTake = (target: SignalTarget) => {
@@ -322,8 +340,11 @@ export function useMotionSensor<T>({
     if (stage >= 3) return
     const scrollY = lastScrollRef.current.y
     if (scrollY < cfg.bounceLockY) return
+    /*
+     * Direction-agnostic: |v| only. Inertial leave still arms feedback;
+     * ledger commit is gated in `commitPendingFlick`.
+     */
     const speed = absVelocity()
-    if (speed > cfg.inertiaVelocityPxMs && !cfg.passThroughDecay) return
     const dwellMs = now - entered.enteredAt
     if (dwellMs < cfg.maxDwellMs && speed > cfg.minVelocityPxMs) {
       enqueuePendingFlick(entered.target)

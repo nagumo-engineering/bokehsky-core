@@ -211,6 +211,7 @@ function BokehFeedBridgeInner<T>({
     getTarget,
     enabled: motionEnabled,
     params: bokeh.config,
+    penalizeFastScrolling: bokeh.config.penalizeFastScrolling,
     getStage: target => penaltyToStage(getTargetPenaltyScore(target)),
     onPassThroughFeedback: (target, meta) => {
       /*
