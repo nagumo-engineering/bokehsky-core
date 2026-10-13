@@ -15,6 +15,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
 
     const config = resolveBokehConfig(legacy)
 
+    expect(config.enabled).toBe(true)
     expect(config.feedbackStyle).toBe(DEFAULT_BOKEH_UI.feedbackStyle)
     expect(config.showActionToasts).toBe(DEFAULT_BOKEH_UI.showActionToasts)
     expect(config.quickKeepTrigger).toBe(DEFAULT_BOKEH_UI.quickKeepTrigger)
@@ -29,6 +30,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
   it('falls back when stored values are null / undefined / invalid', () => {
     const config = resolveBokehConfig({
       preset: 'distill',
+      enabled: 'yes' as never,
       feedbackStyle: undefined,
       showActionToasts: 'yes' as never,
       quickKeepTrigger: 'not-a-trigger' as never,
@@ -38,6 +40,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     })
 
     expect(config.preset).toBe('distill')
+    expect(config.enabled).toBe(true)
     expect(config.feedbackStyle).toBe('float')
     expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
@@ -49,6 +52,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
   it('preserves valid upgraded prefs from storage', () => {
     const config = resolveBokehConfig({
       preset: 'balanced',
+      enabled: false,
       feedbackStyle: 'haptics',
       showActionToasts: false,
       quickKeepTrigger: 'action_button',
@@ -57,6 +61,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
       hasSeenFirstBlur: true,
     })
 
+    expect(config.enabled).toBe(false)
     expect(config.feedbackStyle).toBe('haptics')
     expect(config.showActionToasts).toBe(false)
     expect(config.quickKeepTrigger).toBe('action_button')

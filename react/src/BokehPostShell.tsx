@@ -225,8 +225,9 @@ function BokehPostShellInner({
   /*
    * Until persistence hydrates the penalty store, scores read as 0 (clear).
    * Hide content for signed-in viewers so cold start never flashes clear → blur.
+   * Master OFF skips the gate so official cells stay fully visible.
    */
-  const pendingHydration = hasSession && !ready
+  const pendingHydration = hasSession && !ready && config.enabled
   const stage = hasSession ? penaltyToStage(penalty) : (0 as BokehStage)
   const prevPenaltyRef = useRef(penalty)
   const isDeepRead = useIsDeepReadPending(item.uri)
@@ -346,6 +347,10 @@ function BokehPostShellInner({
      * BokehPostContent so report / engage actions remain reachable.
      */
     bokehCollapsed: collapsed ? '1' : '0',
+  }
+
+  if (!config.enabled) {
+    return <>{children}</>
   }
 
   return (
@@ -530,6 +535,7 @@ export function BokehFocusBadge({target: item}: {target: BokehItemTarget}) {
   const hasSession = Boolean(viewerDid)
   const show =
     Boolean(target.authorDid) &&
+    config.enabled &&
     config.showFocusIndicator &&
     hasSession &&
     !isMine &&

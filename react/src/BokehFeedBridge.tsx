@@ -163,8 +163,13 @@ export function BokehFeedBridge<T>({
   host: BokehFeedBridgeHost
 }) {
   const {ErrorBoundary} = host
+  const {config} = useBokeh()
 
-  if (isBokehRuntimeKilled()) {
+  /*
+   * Master OFF or kill latch: do not intercept scroll / viewability.
+   * Official List keeps its parent ScrollContext untouched.
+   */
+  if (isBokehRuntimeKilled() || !config.enabled) {
     return plainFeedChildren(children)
   }
 
@@ -205,7 +210,8 @@ function BokehFeedBridgeInner<T>({
   const parentRef = useRef(parent)
   parentRef.current = parent
 
-  const motionEnabled = bokeh.ready && !isBokehRuntimeKilled()
+  const motionEnabled =
+    bokeh.ready && bokeh.config.enabled && !isBokehRuntimeKilled()
 
   const motion = useMotionSensor<T>({
     getTarget,

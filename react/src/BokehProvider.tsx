@@ -299,6 +299,7 @@ export function BokehProvider({
   const flashPenalty = useCallback(
     (postUri: string | undefined, options?: BokehFeedbackOptions) => {
       if (options?.silent) return
+      if (!configRef.current.enabled) return
 
       const style = configRef.current.feedbackStyle
       if (style === 'off') {
@@ -467,7 +468,7 @@ export function BokehProvider({
   }, [configApi, logger, persistence, reloadNow])
 
   useEffect(() => {
-    if (!ready) return
+    if (!ready || !config.enabled) return
     const id = setInterval(() => {
       void (async () => {
         try {
@@ -480,10 +481,10 @@ export function BokehProvider({
       })()
     }, DECAY_INTERVAL_MS)
     return () => clearInterval(id)
-  }, [ready, reloadNow, persistence, logger])
+  }, [ready, config.enabled, reloadNow, persistence, logger])
 
   useEffect(() => {
-    if (!ready || !viewerDid || !syncSanctuary) return
+    if (!ready || !config.enabled || !viewerDid || !syncSanctuary) return
     let cancelled = false
     void (async () => {
       try {
@@ -496,7 +497,7 @@ export function BokehProvider({
     return () => {
       cancelled = true
     }
-  }, [ready, viewerDid, syncSanctuary, reloadNow, logger])
+  }, [ready, config.enabled, viewerDid, syncSanctuary, reloadNow, logger])
 
   const penaltyFor = useCallback((target: SignalTarget) => {
     return getTargetPenaltyScore(target)
@@ -512,6 +513,7 @@ export function BokehProvider({
       reason: NegativeSignalReason,
       feedback?: BokehFeedbackOptions,
     ) => {
+      if (!config.enabled) return false
       if (!target.authorDid || !target.postUri) return false
       if (
         target.isThreadReply &&
@@ -555,11 +557,19 @@ export function BokehProvider({
       }
       return applied
     },
-    [viewerDid, flashPenalty, reload, persistence, config.weights.penalty],
+    [
+      viewerDid,
+      flashPenalty,
+      reload,
+      persistence,
+      config.enabled,
+      config.weights.penalty,
+    ],
   )
 
   const applyPositive = useCallback(
     async (did: string, reason: PositiveReason) => {
+      if (!config.enabled) return
       const amount = config.weights.positive[reason]
       await persistence.applyPositiveSignal(did, reason, amount)
       await reload()
@@ -571,11 +581,12 @@ export function BokehProvider({
         newScore: scores.get(did) ?? 0,
       })
     },
-    [reload, persistence, config.weights.positive],
+    [reload, persistence, config.enabled, config.weights.positive],
   )
 
   const applyMuteBlock = useCallback(
     async (did: string, reason: HeavyPenaltyReason) => {
+      if (!config.enabled) return
       const weight = config.weights.penalty[reason]
       await persistence.removeFromSanctuary(did)
       await persistence.addPenalty(
@@ -594,7 +605,7 @@ export function BokehProvider({
         newScore: scores.get(did) ?? 0,
       })
     },
-    [viewerDid, reload, persistence, config.weights.penalty],
+    [viewerDid, reload, persistence, config.enabled, config.weights.penalty],
   )
 
   const resetFocus = useCallback(

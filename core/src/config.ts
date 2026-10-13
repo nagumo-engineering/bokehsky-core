@@ -58,6 +58,11 @@ export type BokehQuickKeepTrigger =
   | 'off'
 
 export type BokehUiPrefs = {
+  /**
+   * Master switch. When false, host adapters pass through official UI
+   * (no blur, motion, feedback, menu, or ledger writes).
+   */
+  enabled: boolean
   /** Soft stage badge on post cards. */
   showFocusIndicator: boolean
   /**
@@ -109,6 +114,7 @@ export type BokehConfigStored = {
    * Optional per-action weight overrides. Unknown / invalid keys ignored.
    */
   customWeights?: BokehCustomWeights
+  enabled?: boolean
   showFocusIndicator?: boolean
   showDebugHud?: boolean
   feedbackStyle?: BokehFeedbackStyle
@@ -165,6 +171,7 @@ export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
 export const DEFAULT_BOKEH_PRESET: BokehPresetId = 'balanced'
 
 export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
+  enabled: true,
   showFocusIndicator: true,
   showDebugHud: false,
   feedbackStyle: 'float',
@@ -223,6 +230,10 @@ export function isBokehQuickKeepTrigger(
 
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
   return {
+    enabled:
+      typeof stored?.enabled === 'boolean'
+        ? stored.enabled
+        : DEFAULT_BOKEH_UI.enabled,
     showFocusIndicator:
       typeof stored?.showFocusIndicator === 'boolean'
         ? stored.showFocusIndicator
@@ -306,6 +317,9 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   const stored: BokehConfigStored = {preset: config.preset}
   if (Object.keys(overrides).length > 0) {
     stored.overrides = overrides
+  }
+  if (config.enabled !== DEFAULT_BOKEH_UI.enabled) {
+    stored.enabled = config.enabled
   }
   if (config.showFocusIndicator !== DEFAULT_BOKEH_UI.showFocusIndicator) {
     stored.showFocusIndicator = config.showFocusIndicator
