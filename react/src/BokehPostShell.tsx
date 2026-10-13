@@ -672,21 +672,25 @@ function BokehFocusBadgeControls({
               onTouchStart: () => suppressBokehEngage(),
             } as Record<string, unknown>)}
             style={[styles.stepper, surfaceBorder]}>
+            {/*
+             * Focus-degree axis: + restores (stage↓ / less penalty), − deepens
+             * blur (stage↑). Internal nudge still uses stage delta ±1.
+             */}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Increase blur stage"
+              accessibilityLabel="Restore focus"
               testID="bokeh-stage-plus"
-              disabled={stage >= 3}
+              disabled={stage <= 0}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               onPress={() => {
                 suppressBokehEngage()
-                runStep(1)
+                runStep(-1)
               }}
               style={({pressed}) => [
                 styles.stepBtn,
                 {backgroundColor: colors.surfaceMuted},
-                stage >= 3 && styles.disabled,
-                pressed && stage < 3 && {opacity: 0.7},
+                stage <= 0 && styles.disabled,
+                pressed && stage > 0 && {opacity: 0.7},
               ]}>
               <Text style={[styles.stepBtnText, {color: colors.text}]}>+</Text>
             </Pressable>
@@ -705,19 +709,19 @@ function BokehFocusBadgeControls({
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Decrease blur stage"
+              accessibilityLabel="Deepen blur"
               testID="bokeh-stage-minus"
-              disabled={stage <= 0}
+              disabled={stage >= 3}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               onPress={() => {
                 suppressBokehEngage()
-                runStep(-1)
+                runStep(1)
               }}
               style={({pressed}) => [
                 styles.stepBtn,
                 {backgroundColor: colors.surfaceMuted},
-                stage <= 0 && styles.disabled,
-                pressed && stage > 0 && {opacity: 0.7},
+                stage >= 3 && styles.disabled,
+                pressed && stage < 3 && {opacity: 0.7},
               ]}>
               <Text style={[styles.stepBtnText, {color: colors.text}]}>−</Text>
             </Pressable>
