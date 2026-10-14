@@ -35,7 +35,7 @@ export function formatFocusDelta(delta: number): {
   return {text: '0', isDefocus: false}
 }
 
-/** Plain-string action labels for feed float chips (no i18n macros). */
+/** English fallbacks when hosts do not pass a localized `actionLabel`. */
 const FEEDBACK_ACTION_LABELS: Record<string, string> = {
   flick: 'Flick',
   fast_skip: 'Fast Skip',
@@ -46,12 +46,15 @@ const FEEDBACK_ACTION_LABELS: Record<string, string> = {
 
 /**
  * Feed float chip copy when a ledger write is confirmed.
- * Falls back to a bare +/− when delta/action are absent (Keep / legacy).
+ * Hosts should pass `actionLabel` from Lingui so locale switches apply;
+ * English defaults remain for portable / test callers.
  */
 export function formatFeedbackChipLabel(options: {
   sign: 1 | -1
   delta?: number
   action?: string
+  /** Localized action name (e.g. Lingui `Flick` / `フリック`). */
+  actionLabel?: string
   kind?: 'step' | 'keep'
 }): string {
   if (options.kind === 'keep') return ''
@@ -61,11 +64,13 @@ export function formatFeedbackChipLabel(options: {
     Number.isFinite(options.delta)
   ) {
     const {text} = formatFocusDelta(options.delta)
-    if (options.action === 'fast_skip') {
-      return `⚡ Fast Skip ${text}`
-    }
     const name =
-      FEEDBACK_ACTION_LABELS[options.action] ?? options.action
+      options.actionLabel ??
+      FEEDBACK_ACTION_LABELS[options.action] ??
+      options.action
+    if (options.action === 'fast_skip') {
+      return `⚡ ${name} ${text}`
+    }
     return `${text} · ${name}`
   }
   return options.sign < 0 ? '−' : '+'

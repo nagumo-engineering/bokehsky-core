@@ -34,6 +34,25 @@ describe('formatFeedbackChipLabel', () => {
     ).toBe('−15 · Quick exit')
   })
 
+  it('prefers localized actionLabel from the host', () => {
+    expect(
+      formatFeedbackChipLabel({
+        sign: -1,
+        delta: 5,
+        action: 'flick',
+        actionLabel: 'フリック',
+      }),
+    ).toBe('−5 · フリック')
+    expect(
+      formatFeedbackChipLabel({
+        sign: -1,
+        delta: 5,
+        action: 'fast_skip',
+        actionLabel: '高速スキップ',
+      }),
+    ).toBe('⚡ 高速スキップ −5')
+  })
+
   it('falls back to bare sign without delta/action', () => {
     expect(formatFeedbackChipLabel({sign: -1})).toBe('−')
     expect(formatFeedbackChipLabel({sign: 1})).toBe('+')

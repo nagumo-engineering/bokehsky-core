@@ -51,6 +51,11 @@ import type {
   BokehPersistence,
   NegativeSignalReason,
 } from './types'
+import {
+  DEFAULT_BOKEH_UI_COPY,
+  resolveBokehUiCopy,
+  type BokehUiCopy,
+} from './uiCopy'
 
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
 /** Long enough that a quick scroll-back still shows the pulse frame. */
@@ -96,6 +101,8 @@ export type BokehContextValue = {
   ready: boolean
   viewerDid?: string
   config: BokehConfig
+  /** Localized shell strings (host Lingui → portable UI). */
+  uiCopy: BokehUiCopy
   setPreset: (preset: BokehPresetId) => Promise<void>
   setConfigOverrides: (overrides: Partial<BokehMotionParams>) => Promise<void>
   setUiPrefs: (prefs: Partial<BokehUiPrefs>) => Promise<void>
@@ -161,6 +168,7 @@ export type BokehContextValue = {
 const defaultBokehContext: BokehContextValue = {
   ready: false,
   config: DEFAULT_BOKEH_CONFIG,
+  uiCopy: DEFAULT_BOKEH_UI_COPY,
   setPreset: async () => {},
   setConfigOverrides: async () => {},
   setUiPrefs: async () => {},
@@ -223,6 +231,8 @@ export type BokehProviderProps = {
   onActionError?: (action: 'keep_in_focus' | 'remove_keep_in_focus') => void
   /** Host toast / UI after Quick Keep pin toggle. */
   onPinnedPostChange?: (pinned: boolean) => void
+  /** Localized copy for portable shells (collapsed bar, a11y labels). */
+  uiCopy?: Partial<BokehUiCopy>
 }
 
 export function BokehProvider({
@@ -235,7 +245,12 @@ export function BokehProvider({
   logger,
   onActionError,
   onPinnedPostChange,
+  uiCopy: uiCopyPartial,
 }: BokehProviderProps) {
+  const uiCopy = useMemo(
+    () => resolveBokehUiCopy(uiCopyPartial),
+    [uiCopyPartial],
+  )
   const [ready, setReady] = useState(false)
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -909,6 +924,7 @@ export function BokehProvider({
       ready,
       viewerDid,
       config,
+      uiCopy,
       setPreset,
       setConfigOverrides,
       setUiPrefs,
@@ -936,6 +952,7 @@ export function BokehProvider({
       ready,
       viewerDid,
       config,
+      uiCopy,
       setPreset,
       setConfigOverrides,
       setUiPrefs,

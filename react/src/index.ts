@@ -26,6 +26,11 @@ export {
   type BokehProviderProps,
 } from './BokehProvider'
 export {
+  DEFAULT_BOKEH_UI_COPY,
+  resolveBokehUiCopy,
+  type BokehUiCopy,
+} from './uiCopy'
+export {
   useIsDeepReadPending,
   listPenaltyEvents,
   useIsPinnedUri,

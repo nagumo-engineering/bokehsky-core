@@ -386,6 +386,7 @@ function BokehPostShellInner({
 export function BokehPostContent({children}: {children: React.ReactNode}) {
   const chrome = useBokehShellChrome()
   const colors = useBokehChromeColors()
+  const {uiCopy} = useBokeh()
   if (!chrome) {
     if (
       typeof __DEV__ !== 'undefined' &&
@@ -434,7 +435,7 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Reduced post, tap to expand"
+        accessibilityLabel={uiCopy.reducedPostA11y}
         testID="bokeh-post-collapsed"
         onPress={e => {
           ;(e as {stopPropagation?: () => void})?.stopPropagation?.()
@@ -450,7 +451,7 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
           pulsing && {borderLeftWidth: 3, borderLeftColor: colors.pulse},
         ]}>
         <Text style={[styles.mutedText, {color: colors.textMuted}]}>
-          Reduced post (tap to expand)
+          {uiCopy.reducedPost}
         </Text>
       </Pressable>
     )
@@ -469,7 +470,7 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
         {needsReveal ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Blurred post, tap to reveal"
+            accessibilityLabel={uiCopy.blurredPostA11y}
             testID="bokeh-post-reveal"
             onPress={e => {
               /*
