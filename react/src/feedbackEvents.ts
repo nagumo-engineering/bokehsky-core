@@ -15,6 +15,16 @@ export type BokehFeedbackEvent = {
   placement: BokehFeedbackPlacement
   /** Visual glyph: stage stepper +/- or Keep shield. Defaults to step. */
   kind: BokehFeedbackKind
+  /**
+   * Ledger delta when this flash confirms a score write.
+   * Internal sign: positive = defocus penalty applied.
+   */
+  delta?: number
+  /**
+   * Action key for chip copy (`flick`, `fast_skip`, `quick_exit`, …).
+   * Plain-string labels are resolved by the host / `formatFeedbackChipLabel`.
+   */
+  action?: string
   /** Optional screen/local coords for badge-adjacent float. */
   x?: number
   y?: number
@@ -35,6 +45,8 @@ export function emitBokehFeedback(
     sign: partial.sign,
     placement: partial.placement,
     kind: partial.kind ?? 'step',
+    delta: partial.delta,
+    action: partial.action,
     x: partial.x,
     y: partial.y,
   }

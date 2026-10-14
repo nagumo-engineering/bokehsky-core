@@ -84,10 +84,10 @@ export type BokehUiPrefs = {
    */
   quickKeepTrigger: BokehQuickKeepTrigger
   /**
-   * When true, inertial (fast skim) leave commits the pass-through penalty.
-   * When false (default), inertial leave still fires Light haptic / float
-   * feedback but skips the ledger write unless the preset forces decay
-   * (`passThroughDecay`).
+   * When true, inertial (fast skim) leave commits the pass-through penalty
+   * and shows commit feedback (−N · Fast Skip). When false (default),
+   * inertial leave skips the ledger write and emits no score feedback
+   * unless the preset forces decay (`passThroughDecay`).
    */
   penalizeFastScrolling: boolean
   /** One-time Focus badge coach dismissed. */
@@ -128,8 +128,8 @@ export type BokehConfigStored = {
 const BALANCED_PARAMS: BokehMotionParams = {
   deepReadMs: 3000,
   /*
-   * Ledger commit grace after exit. Float (−) fires immediately on leave;
-   * this window only cancels the penalty write if the cell returns.
+   * Ledger commit grace after exit. Score feedback fires only on commit;
+   * this window cancels the pending write if the cell returns.
    */
   pendingFlickMs: 300,
   doubleTakeMs: 1500,
@@ -138,9 +138,9 @@ const BALANCED_PARAMS: BokehMotionParams = {
   stillVelocityPxMs: 0.35,
   /*
    * Glance-then-flick window (direction-agnostic |v|). Tuned so everyday
-   * "see briefly, then flick past" flicks still qualify.
+   * "rest eyes briefly, then flick past" scrolls still qualify.
    */
-  maxDwellMs: 450,
+  maxDwellMs: 700,
   minVelocityPxMs: 1.5,
   passThroughDecay: false,
 }

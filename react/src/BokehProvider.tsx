@@ -55,16 +55,13 @@ import type {
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
 /** Long enough that a quick scroll-back still shows the pulse frame. */
 const PULSE_MS = 1400
-/** Min gap between inertial haptics-only buzzes (avoid scroll motor spam). */
-const INERTIAL_HAPTICS_THROTTLE_MS = 400
-/** Min gap between viewport-top pass-through floats during fast skim. */
+/** Min gap between viewport-top commit floats during rapid ledger writes. */
 const EDGE_TOP_FLOAT_THROTTLE_MS = 200
 
 export type BokehFeedbackOptions = {
   /**
-   * Pass-through under high |v|: skip legacy `edge` float/pulse.
-   * Light haptic still fires (throttled) so skim feedback is perceptible;
-   * `edgeTop` float still shows for viewport-boundary feedback.
+   * When true with a committed flick delta, chip labels as Fast Skip.
+   * Speculative inertial Light/throttle path is unused for ledger commits.
    */
   inertial?: boolean
   /** Focus-degree float: -1 defocus / pass-through, +1 focus restore. */
@@ -72,11 +69,12 @@ export type BokehFeedbackOptions = {
   placement?: 'edge' | 'edgeTop' | 'badge'
   /** Keep shield float vs stage +/- . Defaults to step. */
   kind?: 'step' | 'keep'
-  /**
-   * Skip float / pulse / haptic. Used when ledger commits after an immediate
-   * pass-through preview already fired visual feedback.
-   */
+  /** Skip float / pulse / haptic entirely. */
   silent?: boolean
+  /** Internal ledger delta (positive = defocus). Shown on the float chip. */
+  delta?: number
+  /** Action key for chip copy (`flick`, `fast_skip`, …). */
+  action?: string
 }
 
 export type BokehKeepOptions = {
@@ -114,8 +112,9 @@ export type BokehContextValue = {
     feedback?: BokehFeedbackOptions,
   ) => Promise<boolean>
   /**
-   * Immediate viewport-top − float (and optional haptic) when a cell leaves.
-   * Ledger writes stay on `applyNegative` after the pending-flick grace.
+   * @deprecated Speculative leave preview removed — score feedback fires
+   * only from `applyNegative` after a real ledger commit. Kept as a no-op
+   * for host compatibility.
    */
   previewPassThroughFeedback: (options?: {
     inertial?: boolean
@@ -241,7 +240,6 @@ export function BokehProvider({
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
   const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pulseUrisRef = useRef<Set<string>>(new Set())
-  const lastInertialHapticAtRef = useRef(0)
   const lastEdgeTopFloatAtRef = useRef(0)
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloadWaitersRef = useRef<Array<{
@@ -313,28 +311,18 @@ export function BokehProvider({
       const placement = options?.placement ?? 'edge'
       const sign = options?.sign ?? -1
       const kind = options?.kind ?? 'step'
-      const inertial = Boolean(options?.inertial)
+      const delta = options?.delta
+      const action = options?.action
       /*
-       * Legacy `edge` float/pulse stays suppressed under inertia. Viewport
-       * `edgeTop` float fires on leave (throttled). Light haptic always
-       * available under inertia (throttled) so skim is not silent.
+       * Ledger-confirmed flashes always use Medium haptic and must not be
+       * dropped by inertial Light throttling — that path was for speculative
+       * leave previews which no longer drive score UI.
        */
-      const skipFloat = inertial && placement === 'edge'
-      const skipPulse = inertial && placement !== 'badge'
-      let skipHaptic = false
-      let skipHapticReason: string | undefined
-      if (inertial) {
-        const now = Date.now()
-        if (
-          now - lastInertialHapticAtRef.current <
-          INERTIAL_HAPTICS_THROTTLE_MS
-        ) {
-          skipHaptic = true
-          skipHapticReason = 'inertial_throttle'
-        }
-      }
+      const ledgerConfirmed =
+        typeof delta === 'number' && Number.isFinite(delta) && delta !== 0
+      const strength: BokehHapticStrength = 'Medium'
 
-      if (kind === 'step' && style === 'pulse' && postUri && !skipPulse) {
+      if (kind === 'step' && style === 'pulse' && postUri) {
         const next = new Set<string>(pulseUrisRef.current)
         next.add(postUri)
         pulseUrisRef.current = next
@@ -349,64 +337,49 @@ export function BokehProvider({
         }, PULSE_MS)
       }
 
-      if (style === 'float' && !skipFloat) {
-        if (placement === 'edgeTop') {
+      if (style === 'float') {
+        if (placement === 'edgeTop' && ledgerConfirmed) {
           const now = Date.now()
           if (
             now - lastEdgeTopFloatAtRef.current <
             EDGE_TOP_FLOAT_THROTTLE_MS
           ) {
-            /* Keep tempo during fast skim — drop surplus − glyphs. */
+            /* Keep tempo during rapid commits — drop surplus chips. */
           } else {
             lastEdgeTopFloatAtRef.current = now
-            emitBokehFeedback({sign, placement, kind})
+            emitBokehFeedback({sign, placement, kind, delta, action})
           }
         } else {
-          emitBokehFeedback({sign, placement, kind})
+          emitBokehFeedback({sign, placement, kind, delta, action})
         }
       }
 
-      if (
-        !skipHaptic &&
-        (style === 'float' || style === 'pulse' || style === 'haptics')
-      ) {
-        /*
-         * Inertial skim: Light + throttle. Keep / stage / normal flick: Medium.
-         */
-        if (inertial) {
-          lastInertialHapticAtRef.current = Date.now()
-        }
+      if (style === 'float' || style === 'pulse' || style === 'haptics') {
         if (typeof __DEV__ !== 'undefined' && __DEV__) {
           console.log('[bokeh:haptic] flashPenalty play', {
             style,
             placement,
             sign,
-            inertial,
-            strength: inertial ? 'Light' : 'Medium',
+            delta,
+            action,
+            strength,
+            ledgerConfirmed,
           })
         }
-        playHaptic?.(inertial ? 'Light' : 'Medium')
-      } else if (typeof __DEV__ !== 'undefined' && __DEV__ && skipHaptic) {
-        console.log('[bokeh:haptic] flashPenalty skip', {
-          style,
-          placement,
-          inertial,
-          reason: skipHapticReason,
-        })
+        playHaptic?.(strength)
       }
     },
     [playHaptic],
   )
 
   const previewPassThroughFeedback = useCallback(
-    (options?: {inertial?: boolean; postUri?: string}) => {
-      flashPenalty(options?.postUri, {
-        placement: 'edgeTop',
-        sign: -1,
-        inertial: options?.inertial,
-      })
+    (_options?: {inertial?: boolean; postUri?: string}) => {
+      /*
+       * No-op: leave-time preview severed causal link between buzz and
+       * ledger writes. Commit feedback lives in applyNegative only.
+       */
     },
-    [flashPenalty],
+    [],
   )
 
   useEffect(() => {
@@ -555,14 +528,19 @@ export function BokehProvider({
       if (applied) {
         /*
          * Optimistic store patch so stage dots / blur advance immediately —
-         * before the coalesced reload — and haptic fires while the gesture
-         * is still in muscle memory (even if the cell already left the viewport).
+         * before the coalesced reload. Score float + Medium haptic fire only
+         * here (ledger confirmed); no leave-time preview.
          */
         patchPenalties(expandPenaltyDeltas(penaltyTarget, options))
+        const actionKey =
+          feedback?.action ??
+          (reason === 'flick' && feedback?.inertial ? 'fast_skip' : reason)
         flashPenalty(target.postUri, {
           placement: 'edge',
           sign: -1,
           ...feedback,
+          delta: weight,
+          action: actionKey,
         })
         void appendPenaltyEvent({
           did: target.authorDid,

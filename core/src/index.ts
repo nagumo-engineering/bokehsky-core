@@ -58,7 +58,11 @@ export {
   type SignalTargetExtras,
 } from './targets'
 
-export {formatFocusDelta, formatFocusPts} from './focusDisplay'
+export {
+  formatFeedbackChipLabel,
+  formatFocusDelta,
+  formatFocusPts,
+} from './focusDisplay'
 
 export {itemToSignalTarget, type BokehItemTarget} from './types'
 

@@ -40,9 +40,10 @@ export type MotionSensorOptions<T> = {
     meta?: NegativeSignalMeta,
   ) => void
   /**
-   * Fires immediately when a flick candidate is armed (cell left viewport).
-   * Visual float should use this; ledger writes stay on `onNegativeSignal`
-   * after `pendingFlickMs` (cancelled on re-entry / interest).
+   * Fires when a flick candidate is armed (cell left viewport).
+   * Host UI must not treat this as a score commit — ledger writes and
+   * user-visible feedback stay on `onNegativeSignal` after `pendingFlickMs`
+   * (cancelled on re-entry / interest).
    */
   onPassThroughFeedback?: (
     target: SignalTarget,
@@ -57,7 +58,7 @@ export type MotionSensorOptions<T> = {
   params?: BokehMotionParams
   /**
    * UI pref: commit ledger on inertial leave. When false, inertial leave
-   * still fires `onPassThroughFeedback` but skips `onNegativeSignal`
+   * still arms `onPassThroughFeedback` but skips `onNegativeSignal`
    * unless `params.passThroughDecay` is true (distill).
    */
   penalizeFastScrolling?: boolean
@@ -182,8 +183,9 @@ export function useMotionSensor<T>({
     pendingFlickRef.current.delete(target.postUri)
     if (!isLive()) return
     /*
-     * Feedback already fired at enqueue. Inertial leave skips the ledger
-     * unless the preset forces decay or the user toggled penalize-fast.
+     * Score feedback is owned by the host on `onNegativeSignal` (ledger
+     * commit). Inertial leave skips the ledger unless the preset forces
+     * decay or the user toggled penalize-fast — no commit ⇒ no feedback.
      */
     const allowLedger =
       !inertial ||

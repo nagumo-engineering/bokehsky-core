@@ -34,3 +34,39 @@ export function formatFocusDelta(delta: number): {
   }
   return {text: '0', isDefocus: false}
 }
+
+/** Plain-string action labels for feed float chips (no i18n macros). */
+const FEEDBACK_ACTION_LABELS: Record<string, string> = {
+  flick: 'Flick',
+  fast_skip: 'Fast Skip',
+  quick_exit: 'Quick exit',
+  manual: 'Blur more',
+  stage_nudge: 'Stage',
+}
+
+/**
+ * Feed float chip copy when a ledger write is confirmed.
+ * Falls back to a bare +/− when delta/action are absent (Keep / legacy).
+ */
+export function formatFeedbackChipLabel(options: {
+  sign: 1 | -1
+  delta?: number
+  action?: string
+  kind?: 'step' | 'keep'
+}): string {
+  if (options.kind === 'keep') return ''
+  if (
+    typeof options.delta === 'number' &&
+    options.action &&
+    Number.isFinite(options.delta)
+  ) {
+    const {text} = formatFocusDelta(options.delta)
+    if (options.action === 'fast_skip') {
+      return `⚡ Fast Skip ${text}`
+    }
+    const name =
+      FEEDBACK_ACTION_LABELS[options.action] ?? options.action
+    return `${text} · ${name}`
+  }
+  return options.sign < 0 ? '−' : '+'
+}

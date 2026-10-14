@@ -108,7 +108,7 @@ describe('useMotionSensor physical judgment', () => {
       api.onItemVisibilityChange(ITEM, false, 0)
     })
 
-    // Immediate float preview; ledger commit still pending.
+    // Armed on leave; host must wait for ledger commit before score UI.
     expect(onPassThroughFeedback).toHaveBeenCalledTimes(1)
     expect(onPassThroughFeedback).toHaveBeenCalledWith(TARGET, {
       inertial: false,
@@ -142,7 +142,7 @@ describe('useMotionSensor physical judgment', () => {
     expect(onNegativeSignal).not.toHaveBeenCalled()
   })
 
-  it('flick: immediate feedback on leave, ledger commit after pendingFlickMs', () => {
+  it('flick: arms on leave, ledger commit after pendingFlickMs', () => {
     const {api, onNegativeSignal, onPassThroughFeedback, onDoubleTake} =
       makeSensor()
     const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
@@ -253,7 +253,7 @@ describe('useMotionSensor physical judgment', () => {
     expect(stage3.onDeepRead).not.toHaveBeenCalled()
   })
 
-  it('inertia band: feedback fires, ledger skipped when penalizeFastScrolling is off', () => {
+  it('inertia band: arms on leave, ledger skipped when penalizeFastScrolling is off', () => {
     const {api, onNegativeSignal, onPassThroughFeedback} = makeSensor({
       params: {...DEFAULT_BOKEH_CONFIG, passThroughDecay: false},
       penalizeFastScrolling: false,

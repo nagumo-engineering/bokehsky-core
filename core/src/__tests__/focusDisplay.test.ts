@@ -1,6 +1,10 @@
 import {describe, expect, it} from '@jest/globals'
 
-import {formatFocusDelta, formatFocusPts} from '@bokehsky/core'
+import {
+  formatFeedbackChipLabel,
+  formatFocusDelta,
+  formatFocusPts,
+} from '@bokehsky/core'
 
 describe('formatFocusPts / formatFocusDelta', () => {
   it('maps non-negative penalty to focus-degree display', () => {
@@ -14,5 +18,25 @@ describe('formatFocusPts / formatFocusDelta', () => {
     expect(formatFocusDelta(5)).toEqual({text: '−5', isDefocus: true})
     expect(formatFocusDelta(-10)).toEqual({text: '+10', isDefocus: false})
     expect(formatFocusDelta(0)).toEqual({text: '0', isDefocus: false})
+  })
+})
+
+describe('formatFeedbackChipLabel', () => {
+  it('renders score + action for ledger commits', () => {
+    expect(
+      formatFeedbackChipLabel({sign: -1, delta: 5, action: 'flick'}),
+    ).toBe('−5 · Flick')
+    expect(
+      formatFeedbackChipLabel({sign: -1, delta: 5, action: 'fast_skip'}),
+    ).toBe('⚡ Fast Skip −5')
+    expect(
+      formatFeedbackChipLabel({sign: -1, delta: 15, action: 'quick_exit'}),
+    ).toBe('−15 · Quick exit')
+  })
+
+  it('falls back to bare sign without delta/action', () => {
+    expect(formatFeedbackChipLabel({sign: -1})).toBe('−')
+    expect(formatFeedbackChipLabel({sign: 1})).toBe('+')
+    expect(formatFeedbackChipLabel({sign: 1, kind: 'keep'})).toBe('')
   })
 })
