@@ -35,7 +35,6 @@ import {
   useIsDeepReadPending,
   useIsPinnedUri,
   useIsProtectedDid,
-  useIsPulsing,
   useTargetPenaltyScore,
 } from './hooks'
 import {useBokehMotionActions} from './motionActions'
@@ -63,7 +62,6 @@ function useBokehChromeColors() {
             textMuted: '#94a3b8',
             dotActive: '#e2e8f0',
             dotIdle: '#475569',
-            pulse: '#60a5fa',
             collapsedBg: 'rgba(148, 163, 184, 0.12)',
             collapsedBorder: 'rgba(148, 163, 184, 0.28)',
           }
@@ -75,7 +73,6 @@ function useBokehChromeColors() {
             textMuted: '#64748b',
             dotActive: '#475569',
             dotIdle: '#e2e8f0',
-            pulse: '#3b82f6',
             collapsedBg: 'rgba(128, 128, 128, 0.08)',
             collapsedBorder: 'rgba(128, 128, 128, 0.22)',
           },
@@ -130,7 +127,6 @@ type BokehShellChromeValue = {
    * clear → blur flash on cold start (session only).
    */
   pendingHydration: boolean
-  pulsing: boolean
   contentOpacity: number
   contentBlurPx: number
   imageBlurRadius: number
@@ -232,8 +228,6 @@ function BokehPostShellInner({
   const stage = hasSession ? penaltyToStage(penalty) : (0 as BokehStage)
   const prevPenaltyRef = useRef(penalty)
   const isDeepRead = useIsDeepReadPending(item.uri)
-  const pulsingRaw = useIsPulsing(item.uri, featureOn)
-  const pulsing = hasSession && pulsingRaw
   const isMutual = useIsProtectedDid(target.authorDid, featureOn)
 
   useEffect(() => {
@@ -260,7 +254,7 @@ function BokehPostShellInner({
   const isMine =
     item.isAuthor ??
     Boolean(viewerDid && target.authorDid && target.authorDid === viewerDid)
-  const hasPenalty = penalty > 0 || pulsing
+  const hasPenalty = penalty > 0
 
   /*
    * Stage visuals:
@@ -283,7 +277,6 @@ function BokehPostShellInner({
       faded,
       collapsed,
       pendingHydration,
-      pulsing,
       contentOpacity,
       contentBlurPx,
       imageBlurRadius,
@@ -298,7 +291,6 @@ function BokehPostShellInner({
       faded,
       collapsed,
       pendingHydration,
-      pulsing,
       contentOpacity,
       contentBlurPx,
       imageBlurRadius,
@@ -363,13 +355,7 @@ function BokehPostShellInner({
         <View
           pointerEvents="box-none"
           testID={`bokeh-post-stage-${stage}`}
-          style={[
-            styles.overflowHidden,
-            pulsing && {
-              borderLeftWidth: 3,
-              borderLeftColor: colors.pulse,
-            },
-          ]}>
+          style={styles.overflowHidden}>
           {children}
         </View>
         {debugHud}
@@ -406,7 +392,6 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
     faded,
     collapsed,
     pendingHydration,
-    pulsing,
     contentOpacity,
     contentBlurPx,
     imageBlurRadius,
@@ -448,7 +433,6 @@ export function BokehPostContent({children}: {children: React.ReactNode}) {
             borderColor: colors.collapsedBorder,
             opacity: pressed ? 0.7 : 1,
           },
-          pulsing && {borderLeftWidth: 3, borderLeftColor: colors.pulse},
         ]}>
         <Text style={[styles.mutedText, {color: colors.textMuted}]}>
           {uiCopy.reducedPost}
@@ -854,9 +838,6 @@ function BokehDebugHud({
 const styles = StyleSheet.create({
   relative: {position: 'relative'},
   overflowHidden: {overflow: 'hidden'},
-  pulseBorder: {
-    borderLeftWidth: 3,
-  },
   /*
    * Theme-agnostic wash; colors applied at render via useBokehChromeColors.
    * minHeight 48 meets 44dp+ tap targets.

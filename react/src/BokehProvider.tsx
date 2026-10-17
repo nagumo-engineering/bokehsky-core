@@ -29,7 +29,6 @@ import {
   resetMotionHud,
   setBokehAccountScope,
   setPenaltyViewerDid,
-  setPulseUris,
   STAGE_PENALTY_FLOOR,
   type BokehConfig,
   type BokehCustomWeights,
@@ -58,10 +57,8 @@ import {
 } from './uiCopy'
 
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
-/** Long enough that a quick scroll-back still shows the pulse frame. */
-const PULSE_MS = 1400
-/** Min gap between viewport-top commit floats during rapid ledger writes. */
-const EDGE_TOP_FLOAT_THROTTLE_MS = 200
+/** Min gap between viewport-top Edge HUD chips during rapid scroll commits. */
+const EDGE_TOP_FLOAT_THROTTLE_MS = 100
 
 export type BokehFeedbackOptions = {
   /**
@@ -74,9 +71,9 @@ export type BokehFeedbackOptions = {
   placement?: 'edge' | 'edgeTop' | 'badge'
   /** Keep shield float vs stage +/- . Defaults to step. */
   kind?: 'step' | 'keep'
-  /** Skip float / pulse / haptic entirely. */
+  /** Skip Edge HUD / haptic entirely. */
   silent?: boolean
-  /** Internal ledger delta (positive = defocus). Shown on the float chip. */
+  /** Internal ledger delta (positive = defocus). Shown on the Edge HUD. */
   delta?: number
   /** Action key for chip copy (`flick`, `fast_skip`, …). */
   action?: string
@@ -253,8 +250,6 @@ export function BokehProvider({
   )
   const [ready, setReady] = useState(false)
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
-  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const pulseUrisRef = useRef<Set<string>>(new Set())
   const lastEdgeTopFloatAtRef = useRef(0)
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloadWaitersRef = useRef<Array<{
@@ -308,51 +303,37 @@ export function BokehProvider({
   const configRef = useRef(config)
   configRef.current = config
 
+  /**
+   * Scroll-score Edge HUD + haptics. Intentional actions (Keep / Pin / nudge)
+   * must not call this — they use confirmation toasts instead.
+   */
   const flashPenalty = useCallback(
-    (postUri: string | undefined, options?: BokehFeedbackOptions) => {
+    (_postUri: string | undefined, options?: BokehFeedbackOptions) => {
       if (options?.silent) return
       if (!configRef.current.enabled) return
 
-      const style = configRef.current.feedbackStyle
-      if (style === 'off') {
+      const cfg = configRef.current
+      const showHud = cfg.showScrollFeedback
+      const playBuzz = cfg.enableScrollHaptics
+      if (!showHud && !playBuzz) {
         if (typeof __DEV__ !== 'undefined' && __DEV__) {
           console.log('[bokeh:haptic] flashPenalty skip', {
-            reason: 'feedback_style_off',
+            reason: 'scroll_feedback_off',
           })
         }
         return
       }
 
-      const placement = options?.placement ?? 'edge'
+      const placement = options?.placement ?? 'edgeTop'
       const sign = options?.sign ?? -1
       const kind = options?.kind ?? 'step'
       const delta = options?.delta
       const action = options?.action
-      /*
-       * Ledger-confirmed flashes always use Medium haptic and must not be
-       * dropped by inertial Light throttling — that path was for speculative
-       * leave previews which no longer drive score UI.
-       */
       const ledgerConfirmed =
         typeof delta === 'number' && Number.isFinite(delta) && delta !== 0
       const strength: BokehHapticStrength = 'Medium'
 
-      if (kind === 'step' && style === 'pulse' && postUri) {
-        const next = new Set<string>(pulseUrisRef.current)
-        next.add(postUri)
-        pulseUrisRef.current = next
-        setPulseUris(next)
-        if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
-        pulseTimerRef.current = setTimeout(() => {
-          const cleared = new Set<string>(pulseUrisRef.current)
-          cleared.delete(postUri)
-          pulseUrisRef.current = cleared
-          setPulseUris(cleared)
-          pulseTimerRef.current = null
-        }, PULSE_MS)
-      }
-
-      if (style === 'float') {
+      if (showHud) {
         if (placement === 'edgeTop' && ledgerConfirmed) {
           const now = Date.now()
           if (
@@ -369,16 +350,16 @@ export function BokehProvider({
         }
       }
 
-      if (style === 'float' || style === 'pulse' || style === 'haptics') {
+      if (playBuzz) {
         if (typeof __DEV__ !== 'undefined' && __DEV__) {
           console.log('[bokeh:haptic] flashPenalty play', {
-            style,
             placement,
             sign,
             delta,
             action,
             strength,
             ledgerConfirmed,
+            showHud,
           })
         }
         playHaptic?.(strength)
@@ -396,12 +377,6 @@ export function BokehProvider({
     },
     [],
   )
-
-  useEffect(() => {
-    return () => {
-      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
-    }
-  }, [])
 
   useEffect(() => {
     return configApi.subscribe(next => {
@@ -423,7 +398,6 @@ export function BokehProvider({
         clearAllDebugDeltas()
         clearAllPostRevealed()
         resetMotionHud()
-        setPulseUris(new Set())
         replacePenalties(new Map())
         replaceSanctuary(new Set())
         replacePinnedPosts(new Set())
@@ -539,24 +513,44 @@ export function BokehProvider({
         viewerDid,
         authorOnly: Boolean(target.isThreadReply),
       }
-      const applied = await persistence.addPenalty(penaltyTarget, options)
-      if (applied) {
+      const actionKey =
+        feedback?.action ??
+        (reason === 'flick' && feedback?.inertial ? 'fast_skip' : reason)
+      const isScrollSignal = reason === 'flick' || reason === 'quick_exit'
+
+      if (isScrollSignal) {
         /*
-         * Optimistic store patch so stage dots / blur advance immediately —
-         * before the coalesced reload. Score float + Medium haptic fire only
-         * here (ledger confirmed); no leave-time preview.
+         * Scroll path: patch + Edge HUD / haptics immediately, persist in
+         * the background. Intentional actions (manual) await DB and rely on
+         * confirmation toasts — no Edge HUD.
          */
         patchPenalties(expandPenaltyDeltas(penaltyTarget, options))
-        const actionKey =
-          feedback?.action ??
-          (reason === 'flick' && feedback?.inertial ? 'fast_skip' : reason)
         flashPenalty(target.postUri, {
-          placement: 'edge',
+          placement: 'edgeTop',
           sign: -1,
           ...feedback,
           delta: weight,
           action: actionKey,
         })
+        void (async () => {
+          const applied = await persistence.addPenalty(penaltyTarget, options)
+          if (applied) {
+            void appendPenaltyEvent({
+              did: target.authorDid,
+              action: reason,
+              delta: weight,
+              newScore: getTargetPenaltyScore(target),
+              postUri: target.postUri,
+            })
+          }
+          await reload()
+        })()
+        return true
+      }
+
+      const applied = await persistence.addPenalty(penaltyTarget, options)
+      if (applied) {
+        patchPenalties(expandPenaltyDeltas(penaltyTarget, options))
         void appendPenaltyEvent({
           did: target.authorDid,
           action: reason,
@@ -674,11 +668,6 @@ export function BokehProvider({
        * succeeded so we never show a shield for a failed Keep.
        */
       patchSanctuaryAdd(target.authorDid)
-      flashPenalty(target.postUri, {
-        kind: 'keep',
-        placement: 'badge',
-        sign: 1,
-      })
       void appendPenaltyEvent({
         did: target.authorDid,
         action: 'keep',
@@ -693,7 +682,7 @@ export function BokehProvider({
       }
       return true
     },
-    [viewerDid, flashPenalty, reload, persistence, logger, onActionError],
+    [viewerDid, reload, persistence, logger, onActionError],
   )
 
   const removeKeepInFocus = useCallback(
@@ -731,11 +720,6 @@ export function BokehProvider({
         if (currentlyPinned) {
           await persistence.unpinPost(target.postUri)
           patchPinnedRemove(target.postUri)
-          flashPenalty(target.postUri, {
-            placement: 'badge',
-            sign: 1,
-            kind: 'step',
-          })
           onPinnedPostChange?.(false)
           void appendPenaltyEvent({
             did: target.authorDid,
@@ -747,11 +731,6 @@ export function BokehProvider({
         } else {
           await persistence.pinPost(target.postUri)
           patchPinnedAdd(target.postUri)
-          flashPenalty(target.postUri, {
-            kind: 'keep',
-            placement: 'badge',
-            sign: 1,
-          })
           onPinnedPostChange?.(true)
           void appendPenaltyEvent({
             did: target.authorDid,
@@ -779,15 +758,7 @@ export function BokehProvider({
       }
       return !currentlyPinned
     },
-    [
-      viewerDid,
-      persistence,
-      flashPenalty,
-      reload,
-      logger,
-      onActionError,
-      onPinnedPostChange,
-    ],
+    [viewerDid, persistence, reload, logger, onActionError, onPinnedPostChange],
   )
 
   const listFocusLedger = useCallback(async (): Promise<
@@ -856,13 +827,6 @@ export function BokehProvider({
           floor,
         )
       }
-      /*
-       * Stage delta +1 deepens blur (defocus → −); −1 restores focus (+).
-       */
-      flashPenalty(target.postUri, {
-        placement: 'badge',
-        sign: delta < 0 ? 1 : -1,
-      })
       await reload()
       void appendPenaltyEvent({
         did: target.authorDid,
@@ -873,7 +837,7 @@ export function BokehProvider({
       })
       return nextStage
     },
-    [viewerDid, flashPenalty, reload, persistence],
+    [viewerDid, reload, persistence],
   )
 
   const setPreset = useCallback(

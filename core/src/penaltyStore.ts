@@ -4,7 +4,6 @@ type PenaltyStoreState = {
   penalties: Map<string, number>
   sanctuary: Set<string>
   pinnedPostUris: Set<string>
-  pulseUris: Set<string>
   debugDeltas: Map<string, number>
   viewerDid: string | undefined
 }
@@ -16,7 +15,6 @@ let state: PenaltyStoreState = {
   penalties: EMPTY_MAP,
   sanctuary: EMPTY_SET,
   pinnedPostUris: EMPTY_SET,
-  pulseUris: EMPTY_SET,
   debugDeltas: EMPTY_MAP,
   viewerDid: undefined,
 }
@@ -124,11 +122,6 @@ export function patchPinnedRemove(postUri: string) {
   emit()
 }
 
-export function setPulseUris(pulseUris: Set<string>) {
-  state = {...state, pulseUris}
-  emit()
-}
-
 export function setDebugDeltas(debugDeltas: Map<string, number>) {
   state = {...state, debugDeltas}
   emit()
@@ -189,7 +182,6 @@ export function __resetPenaltyStoreForTests(): void {
     penalties: EMPTY_MAP,
     sanctuary: EMPTY_SET,
     pinnedPostUris: EMPTY_SET,
-    pulseUris: EMPTY_SET,
     debugDeltas: EMPTY_MAP,
     viewerDid: undefined,
   }

@@ -35,7 +35,6 @@ export {
   listPenaltyEvents,
   useIsPinnedUri,
   useIsProtectedDid,
-  useIsPulsing,
   usePenaltyEventLog,
   useTargetPenaltyScore,
   useTargetStage,

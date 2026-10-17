@@ -40,23 +40,6 @@ export function useTargetStage(
   return penaltyToStage(useTargetPenaltyScore(target, active))
 }
 
-export function useIsPulsing(postUri: string, active = true): boolean {
-  const uriRef = useRef(postUri)
-  uriRef.current = postUri
-  const activeRef = useRef(active)
-  activeRef.current = active
-  return useSyncExternalStore(
-    active ? subscribePenaltyStore : subscribeNoop,
-    () => {
-      if (!activeRef.current) return false
-      const uri = uriRef.current
-      if (!uri) return false
-      return getPenaltyStoreState().pulseUris.has(uri)
-    },
-    () => false,
-  )
-}
-
 export function useIsProtectedDid(did: string, active = true): boolean {
   const didRef = useRef(did)
   didRef.current = did

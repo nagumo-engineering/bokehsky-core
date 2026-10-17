@@ -15,13 +15,11 @@ import {
   patchPinnedRemove,
   replacePenalties,
   replacePinnedPosts,
-  setPulseUris,
   subscribePenaltyStore,
   type SignalTarget,
 } from '@bokehsky/core'
 import {
   useIsPinnedUri,
-  useIsPulsing,
   useTargetPenaltyScore,
 } from '#/lib/bokeh/penaltyStore'
 
@@ -106,20 +104,6 @@ describe('penaltyStore selective subscription', () => {
       replacePenalties(new Map([[AUTHOR_A, 30], [AUTHOR_B, 10]]))
     })
     expect(rendersB).toBeGreaterThan(baseline)
-  })
-
-  it('pulse subscription is scoped to postUri', () => {
-    const uriA = 'at://a/1'
-    const uriB = 'at://b/1'
-    const hookA = renderHook(() => useIsPulsing(uriA))
-    const hookB = renderHook(() => useIsPulsing(uriB))
-
-    act(() => {
-      setPulseUris(new Set([uriA]))
-    })
-
-    expect(hookA.result.current).toBe(true)
-    expect(hookB.result.current).toBe(false)
   })
 
   it('subscribePenaltyStore unsubscribes on cleanup (no listener leak)', () => {

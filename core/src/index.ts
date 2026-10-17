@@ -1,13 +1,16 @@
 export {
   BOKEH_PRESETS,
   DEFAULT_BOKEH_CONFIG,
+  DEFAULT_BOKEH_FEEDBACK,
   DEFAULT_BOKEH_PRESET,
   DEFAULT_BOKEH_UI,
   DEFAULT_BOKEH_WEIGHTS,
   WEIGHT_VALUE_MAX,
+  feedbackPrefsFromLegacyStyle,
   isBokehFeedbackStyle,
   isBokehPresetId,
   isBokehQuickKeepTrigger,
+  legacyFeedbackStyleFromPrefs,
   mergeCustomWeights,
   resolveBokehConfig,
   resolveBokehWeights,
@@ -17,6 +20,7 @@ export {
   type BokehConfig,
   type BokehConfigStored,
   type BokehCustomWeights,
+  type BokehFeedbackPrefs,
   type BokehFeedbackStyle,
   type BokehMotionParams,
   type BokehPenaltyWeights,
@@ -83,7 +87,6 @@ export {
   replaceSanctuary,
   setDebugDeltas,
   setPenaltyViewerDid,
-  setPulseUris,
   subscribePenaltyStore,
 } from './penaltyStore'
 

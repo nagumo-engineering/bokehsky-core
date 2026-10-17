@@ -1,7 +1,9 @@
 import {describe, expect, it} from '@jest/globals'
 
 import {
+  DEFAULT_BOKEH_FEEDBACK,
   DEFAULT_BOKEH_UI,
+  feedbackPrefsFromLegacyStyle,
   resolveBokehConfig,
   type BokehConfigStored,
 } from '@bokehsky/core'
@@ -16,13 +18,17 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     const config = resolveBokehConfig(legacy)
 
     expect(config.enabled).toBe(true)
-    expect(config.feedbackStyle).toBe(DEFAULT_BOKEH_UI.feedbackStyle)
+    expect(config.showScrollFeedback).toBe(
+      DEFAULT_BOKEH_UI.showScrollFeedback,
+    )
+    expect(config.enableScrollHaptics).toBe(
+      DEFAULT_BOKEH_UI.enableScrollHaptics,
+    )
     expect(config.showActionToasts).toBe(DEFAULT_BOKEH_UI.showActionToasts)
     expect(config.quickKeepTrigger).toBe(DEFAULT_BOKEH_UI.quickKeepTrigger)
     expect(config.penalizeFastScrolling).toBe(false)
     expect(config.hasSeenBadgeCoach).toBe(false)
     expect(config.hasSeenFirstBlur).toBe(false)
-    expect(config.feedbackStyle).toBe('float')
     expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
   })
@@ -41,7 +47,8 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
 
     expect(config.preset).toBe('distill')
     expect(config.enabled).toBe(true)
-    expect(config.feedbackStyle).toBe('float')
+    expect(config.showScrollFeedback).toBe(true)
+    expect(config.enableScrollHaptics).toBe(true)
     expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
     expect(config.penalizeFastScrolling).toBe(false)
@@ -49,7 +56,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.hasSeenFirstBlur).toBe(false)
   })
 
-  it('preserves valid upgraded prefs from storage', () => {
+  it('migrates legacy feedbackStyle into orthogonal scroll prefs', () => {
     const config = resolveBokehConfig({
       preset: 'balanced',
       enabled: false,
@@ -62,12 +69,34 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     })
 
     expect(config.enabled).toBe(false)
-    expect(config.feedbackStyle).toBe('haptics')
+    expect(config.showScrollFeedback).toBe(false)
+    expect(config.enableScrollHaptics).toBe(true)
     expect(config.showActionToasts).toBe(false)
     expect(config.quickKeepTrigger).toBe('action_button')
     expect(config.penalizeFastScrolling).toBe(true)
     expect(config.hasSeenBadgeCoach).toBe(true)
     expect(config.hasSeenFirstBlur).toBe(true)
+  })
+
+  it('prefers explicit scroll prefs over legacy feedbackStyle', () => {
+    const config = resolveBokehConfig({
+      preset: 'balanced',
+      feedbackStyle: 'off',
+      showScrollFeedback: true,
+      enableScrollHaptics: false,
+    })
+    expect(config.showScrollFeedback).toBe(true)
+    expect(config.enableScrollHaptics).toBe(false)
+  })
+
+  it('maps abolished pulse style to haptics-only', () => {
+    expect(feedbackPrefsFromLegacyStyle('pulse')).toEqual({
+      showScrollFeedback: false,
+      enableScrollHaptics: true,
+    })
+    expect(feedbackPrefsFromLegacyStyle('float')).toEqual(
+      DEFAULT_BOKEH_FEEDBACK,
+    )
   })
 
   it('uses full defaults for null / empty storage', () => {

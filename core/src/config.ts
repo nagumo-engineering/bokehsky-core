@@ -45,19 +45,31 @@ export type BokehMotionParams = {
   /**
    * When true (distill), inertial leave always commits the pass-through
    * penalty. When false, ledger commit on inertial leave follows the
-   * `penalizeFastScrolling` UI pref (feedback still fires either way).
+   * `penalizeFastScrolling` UI pref.
    */
   passThroughDecay: boolean
 }
 
+/**
+ * @deprecated Exclusive enum kept for storage migration only.
+ * Prefer `showScrollFeedback` / `enableScrollHaptics`.
+ */
 export type BokehFeedbackStyle = 'float' | 'pulse' | 'haptics' | 'off'
+
+/** Orthogonal scroll-feedback channels (composable). */
+export type BokehFeedbackPrefs = {
+  /** Edge HUD on scroll score commits (default: true). */
+  showScrollFeedback: boolean
+  /** Haptic on scroll score commits (default: true). */
+  enableScrollHaptics: boolean
+}
 
 export type BokehQuickKeepTrigger =
   | 'badge_longpress'
   | 'action_button'
   | 'off'
 
-export type BokehUiPrefs = {
+export type BokehUiPrefs = BokehFeedbackPrefs & {
   /**
    * Master switch. When false, host adapters pass through official UI
    * (no blur, motion, feedback, menu, or ledger writes).
@@ -69,11 +81,6 @@ export type BokehUiPrefs = {
    * DEV-only numeric overlay with ±30 controls. Ignored outside development.
    */
   showDebugHud: boolean
-  /**
-   * Micro-feedback when penalties change: floating +/- , border pulse,
-   * haptics only, or silent.
-   */
-  feedbackStyle: BokehFeedbackStyle
   /**
    * Success toasts for Keep / blur adjust / focus restore (errors always show).
    */
@@ -117,7 +124,10 @@ export type BokehConfigStored = {
   enabled?: boolean
   showFocusIndicator?: boolean
   showDebugHud?: boolean
+  /** @deprecated Read for migration into showScrollFeedback / enableScrollHaptics. */
   feedbackStyle?: BokehFeedbackStyle
+  showScrollFeedback?: boolean
+  enableScrollHaptics?: boolean
   showActionToasts?: boolean
   quickKeepTrigger?: BokehQuickKeepTrigger
   penalizeFastScrolling?: boolean
@@ -128,10 +138,10 @@ export type BokehConfigStored = {
 const BALANCED_PARAMS: BokehMotionParams = {
   deepReadMs: 3000,
   /*
-   * Ledger commit grace after exit. Score feedback fires only on commit;
-   * this window cancels the pending write if the cell returns.
+   * Ledger commit grace after exit. Score feedback fires on optimistic
+   * commit after this window (cancels if the cell returns).
    */
-  pendingFlickMs: 300,
+  pendingFlickMs: 180,
   doubleTakeMs: 1500,
   inertiaVelocityPxMs: 4.0,
   bounceLockY: 50,
@@ -158,7 +168,7 @@ export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
     ...BALANCED_PARAMS,
     // ROM-oriented: easier dwell recovery, harder accidental flicks.
     deepReadMs: 2000,
-    pendingFlickMs: 400,
+    pendingFlickMs: 280,
     doubleTakeMs: 1000,
     inertiaVelocityPxMs: 5.0,
     stillVelocityPxMs: 0.25,
@@ -170,11 +180,16 @@ export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
 
 export const DEFAULT_BOKEH_PRESET: BokehPresetId = 'balanced'
 
+export const DEFAULT_BOKEH_FEEDBACK: BokehFeedbackPrefs = {
+  showScrollFeedback: true,
+  enableScrollHaptics: true,
+}
+
 export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
   enabled: true,
   showFocusIndicator: true,
   showDebugHud: false,
-  feedbackStyle: 'float',
+  ...DEFAULT_BOKEH_FEEDBACK,
   showActionToasts: true,
   quickKeepTrigger: 'badge_longpress',
   penalizeFastScrolling: false,
@@ -228,6 +243,58 @@ export function isBokehQuickKeepTrigger(
   )
 }
 
+/**
+ * Map legacy exclusive `feedbackStyle` into orthogonal scroll-feedback prefs.
+ * `pulse` is abolished as a visual channel → haptics-only equivalent.
+ */
+export function feedbackPrefsFromLegacyStyle(
+  style: BokehFeedbackStyle,
+): BokehFeedbackPrefs {
+  switch (style) {
+    case 'float':
+      return {showScrollFeedback: true, enableScrollHaptics: true}
+    case 'pulse':
+    case 'haptics':
+      return {showScrollFeedback: false, enableScrollHaptics: true}
+    case 'off':
+      return {showScrollFeedback: false, enableScrollHaptics: false}
+  }
+}
+
+/**
+ * Compat snapshot for older readers that still expect `feedbackStyle`.
+ */
+export function legacyFeedbackStyleFromPrefs(
+  prefs: BokehFeedbackPrefs,
+): BokehFeedbackStyle {
+  if (!prefs.showScrollFeedback && !prefs.enableScrollHaptics) return 'off'
+  if (!prefs.showScrollFeedback && prefs.enableScrollHaptics) return 'haptics'
+  return 'float'
+}
+
+function resolveFeedbackPrefs(
+  stored?: BokehConfigStored | null,
+): BokehFeedbackPrefs {
+  const hasScroll =
+    typeof stored?.showScrollFeedback === 'boolean'
+  const hasHaptics =
+    typeof stored?.enableScrollHaptics === 'boolean'
+  if (hasScroll || hasHaptics) {
+    return {
+      showScrollFeedback: hasScroll
+        ? (stored!.showScrollFeedback as boolean)
+        : DEFAULT_BOKEH_FEEDBACK.showScrollFeedback,
+      enableScrollHaptics: hasHaptics
+        ? (stored!.enableScrollHaptics as boolean)
+        : DEFAULT_BOKEH_FEEDBACK.enableScrollHaptics,
+    }
+  }
+  if (isBokehFeedbackStyle(stored?.feedbackStyle)) {
+    return feedbackPrefsFromLegacyStyle(stored.feedbackStyle)
+  }
+  return {...DEFAULT_BOKEH_FEEDBACK}
+}
+
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
   return {
     enabled:
@@ -242,9 +309,7 @@ function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
       typeof stored?.showDebugHud === 'boolean'
         ? stored.showDebugHud
         : DEFAULT_BOKEH_UI.showDebugHud,
-    feedbackStyle: isBokehFeedbackStyle(stored?.feedbackStyle)
-      ? stored.feedbackStyle
-      : DEFAULT_BOKEH_UI.feedbackStyle,
+    ...resolveFeedbackPrefs(stored),
     showActionToasts:
       typeof stored?.showActionToasts === 'boolean'
         ? stored.showActionToasts
@@ -327,8 +392,19 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   if (config.showDebugHud !== DEFAULT_BOKEH_UI.showDebugHud) {
     stored.showDebugHud = config.showDebugHud
   }
-  if (config.feedbackStyle !== DEFAULT_BOKEH_UI.feedbackStyle) {
-    stored.feedbackStyle = config.feedbackStyle
+  if (config.showScrollFeedback !== DEFAULT_BOKEH_UI.showScrollFeedback) {
+    stored.showScrollFeedback = config.showScrollFeedback
+  }
+  if (config.enableScrollHaptics !== DEFAULT_BOKEH_UI.enableScrollHaptics) {
+    stored.enableScrollHaptics = config.enableScrollHaptics
+  }
+  /*
+   * Persist a derived legacy style so older builds that only read
+   * feedbackStyle still approximate the user's channels.
+   */
+  const legacyStyle = legacyFeedbackStyleFromPrefs(config)
+  if (legacyStyle !== 'float') {
+    stored.feedbackStyle = legacyStyle
   }
   if (config.showActionToasts !== DEFAULT_BOKEH_UI.showActionToasts) {
     stored.showActionToasts = config.showActionToasts
