@@ -116,9 +116,8 @@ export type BokehContextValue = {
     feedback?: BokehFeedbackOptions,
   ) => Promise<boolean>
   /**
-   * @deprecated Speculative leave preview removed — score feedback fires
-   * only from `applyNegative` after a real ledger commit. Kept as a no-op
-   * for host compatibility.
+   * Leave-time Edge HUD preview (visual only). Haptics stay on ledger commit
+   * via `applyNegative` / `flashPenalty`.
    */
   previewPassThroughFeedback: (options?: {
     inertial?: boolean
@@ -251,6 +250,8 @@ export function BokehProvider({
   const [ready, setReady] = useState(false)
   const [config, setConfig] = useState<BokehConfig>(() => configApi.get())
   const lastEdgeTopFloatAtRef = useRef(0)
+  /** Leave-time HUD preview — used to suppress duplicate commit chips. */
+  const lastLeaveHudRef = useRef<{postUri?: string; at: number}>({at: 0})
   const reloadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reloadWaitersRef = useRef<Array<{
     resolve: () => void
@@ -336,11 +337,21 @@ export function BokehProvider({
       if (showHud) {
         if (placement === 'edgeTop' && ledgerConfirmed) {
           const now = Date.now()
-          if (
-            now - lastEdgeTopFloatAtRef.current <
-            EDGE_TOP_FLOAT_THROTTLE_MS
-          ) {
-            /* Keep tempo during rapid commits — drop surplus chips. */
+          const leavePreview = lastLeaveHudRef.current
+          const previewWindowMs = Math.max(
+            EDGE_TOP_FLOAT_THROTTLE_MS,
+            configRef.current.pendingFlickMs,
+          )
+          const skipDuplicateHud =
+            now - lastEdgeTopFloatAtRef.current < EDGE_TOP_FLOAT_THROTTLE_MS ||
+            (Boolean(_postUri) &&
+              leavePreview.postUri === _postUri &&
+              now - leavePreview.at <= previewWindowMs)
+          if (skipDuplicateHud) {
+            /*
+             * Leave preview or rapid-commit throttle already showed a chip —
+             * keep haptic below, skip a second float.
+             */
           } else {
             lastEdgeTopFloatAtRef.current = now
             emitBokehFeedback({sign, placement, kind, delta, action})
@@ -369,11 +380,22 @@ export function BokehProvider({
   )
 
   const previewPassThroughFeedback = useCallback(
-    (_options?: {inertial?: boolean; postUri?: string}) => {
-      /*
-       * No-op: leave-time preview severed causal link between buzz and
-       * ledger writes. Commit feedback lives in applyNegative only.
-       */
+    (options?: {inertial?: boolean; postUri?: string}) => {
+      const cfg = configRef.current
+      if (!cfg.enabled || !cfg.showScrollFeedback) return
+      const delta = cfg.weights.penalty.flick
+      if (!Number.isFinite(delta) || delta === 0) return
+      const action = options?.inertial ? 'fast_skip' : 'flick'
+      const now = Date.now()
+      lastLeaveHudRef.current = {postUri: options?.postUri, at: now}
+      lastEdgeTopFloatAtRef.current = now
+      emitBokehFeedback({
+        sign: -1,
+        placement: 'edgeTop',
+        kind: 'step',
+        delta,
+        action,
+      })
     },
     [],
   )

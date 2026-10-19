@@ -138,10 +138,10 @@ export type BokehConfigStored = {
 const BALANCED_PARAMS: BokehMotionParams = {
   deepReadMs: 3000,
   /*
-   * Ledger commit grace after exit. Score feedback fires on optimistic
-   * commit after this window (cancels if the cell returns).
+   * Ledger commit grace after exit. Leave-time HUD may preview immediately;
+   * ledger / haptic commit after this window (cancels if the cell returns).
    */
-  pendingFlickMs: 180,
+  pendingFlickMs: 70,
   doubleTakeMs: 1500,
   inertiaVelocityPxMs: 4.0,
   bounceLockY: 50,
@@ -168,7 +168,7 @@ export const BOKEH_PRESETS: Record<BokehPresetId, BokehMotionParams> = {
     ...BALANCED_PARAMS,
     // ROM-oriented: easier dwell recovery, harder accidental flicks.
     deepReadMs: 2000,
-    pendingFlickMs: 280,
+    pendingFlickMs: 120,
     doubleTakeMs: 1000,
     inertiaVelocityPxMs: 5.0,
     stillVelocityPxMs: 0.25,

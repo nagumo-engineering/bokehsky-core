@@ -116,10 +116,11 @@ describe('useMotionSensor physical judgment', () => {
     expect(onNegativeSignal).not.toHaveBeenCalled()
 
     // Before pending commits, scroll back up and re-enter.
+    // Leave headroom for applyVelocity's internal dt (40ms) so the flick
+    // timer does not fire mid-gesture under short pendingFlickMs.
+    const pendingMs = DEFAULT_BOKEH_CONFIG.pendingFlickMs
     act(() => {
-      jest.advanceTimersByTime(
-        Math.max(50, DEFAULT_BOKEH_CONFIG.pendingFlickMs - 50),
-      )
+      jest.advanceTimersByTime(Math.max(0, pendingMs - 50))
     })
     applyVelocity(api, 280, -1.0)
     act(() => {

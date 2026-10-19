@@ -224,9 +224,21 @@ function BokehFeedBridgeInner<T>({
     penalizeFastScrolling: bokeh.config.penalizeFastScrolling,
     getStage: target => penaltyToStage(getTargetPenaltyScore(target)),
     /*
-     * Do not preview on leave — score float / haptic fire only when
-     * applyNegative actually commits (cancelled pending = silent / 0pt).
+     * Leave: optimistic Edge HUD when ledger will commit. Haptics stay on
+     * applyNegative after pendingFlickMs (cancelled pending = no buzz / 0pt).
      */
+    onPassThroughFeedback: (target, meta) => {
+      const inertial = Boolean(meta?.inertial)
+      const allowLedger =
+        !inertial ||
+        bokeh.config.passThroughDecay ||
+        bokeh.config.penalizeFastScrolling
+      if (!allowLedger) return
+      bokeh.previewPassThroughFeedback({
+        inertial,
+        postUri: target.postUri,
+      })
+    },
     onNegativeSignal: (target, reason, meta) => {
       void bokeh.applyNegative(target, reason, {
         inertial: meta?.inertial,

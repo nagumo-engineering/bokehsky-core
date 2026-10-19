@@ -41,9 +41,9 @@ export type MotionSensorOptions<T> = {
   ) => void
   /**
    * Fires when a flick candidate is armed (cell left viewport).
-   * Host UI must not treat this as a score commit — ledger writes and
-   * user-visible feedback stay on `onNegativeSignal` after `pendingFlickMs`
-   * (cancelled on re-entry / interest).
+   * Host may show an optimistic Edge HUD here; ledger writes and haptics
+   * stay on `onNegativeSignal` after `pendingFlickMs` (cancelled on
+   * re-entry / interest).
    */
   onPassThroughFeedback?: (
     target: SignalTarget,
@@ -183,9 +183,9 @@ export function useMotionSensor<T>({
     pendingFlickRef.current.delete(target.postUri)
     if (!isLive()) return
     /*
-     * Score feedback is owned by the host on `onNegativeSignal` (ledger
-     * commit). Inertial leave skips the ledger unless the preset forces
-     * decay or the user toggled penalize-fast — no commit ⇒ no feedback.
+     * Ledger + haptic commit. Optimistic HUD may already have fired on
+     * leave via onPassThroughFeedback. Inertial leave skips the ledger
+     * unless passThroughDecay / penalizeFastScrolling — no commit ⇒ no buzz.
      */
     const allowLedger =
       !inertial ||
