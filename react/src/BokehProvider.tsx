@@ -566,7 +566,11 @@ export function BokehProvider({
             })
           }
           await reload()
-        })()
+        })().catch(err => {
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.warn('[bokeh:persist] failed', err)
+          }
+        })
         return true
       }
 
