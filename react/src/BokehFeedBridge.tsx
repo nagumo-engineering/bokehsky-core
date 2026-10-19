@@ -10,6 +10,7 @@ import {
 import {useSharedValue} from 'react-native-reanimated'
 import {scheduleOnRN} from 'react-native-worklets'
 import {
+  getPenaltyStoreState,
   getTargetPenaltyScore,
   isBokehRuntimeKilled,
   killBokehRuntime,
@@ -228,6 +229,12 @@ function BokehFeedBridgeInner<T>({
      * applyNegative after pendingFlickMs (cancelled pending = no buzz / 0pt).
      */
     onPassThroughFeedback: (target, meta) => {
+      if (
+        target.authorDid &&
+        getPenaltyStoreState().sanctuary.has(target.authorDid)
+      ) {
+        return
+      }
       const inertial = Boolean(meta?.inertial)
       const allowLedger =
         !inertial ||
@@ -237,6 +244,7 @@ function BokehFeedBridgeInner<T>({
       bokeh.previewPassThroughFeedback({
         inertial,
         postUri: target.postUri,
+        authorDid: target.authorDid,
       })
     },
     onNegativeSignal: (target, reason, meta) => {

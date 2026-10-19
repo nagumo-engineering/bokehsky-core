@@ -14,6 +14,7 @@ import {
   clearDebugDelta,
   DEFAULT_BOKEH_CONFIG,
   expandPenaltyDeltas,
+  getPenaltyStoreState,
   getTargetPenaltyScore,
   listPenaltyEvents,
   patchDebugDelta,
@@ -122,6 +123,7 @@ export type BokehContextValue = {
   previewPassThroughFeedback: (options?: {
     inertial?: boolean
     postUri?: string
+    authorDid?: string
   }) => void
   applyPositive: (did: string, reason: PositiveReason) => Promise<void>
   applyMuteBlock: (did: string, reason: HeavyPenaltyReason) => Promise<void>
@@ -380,9 +382,13 @@ export function BokehProvider({
   )
 
   const previewPassThroughFeedback = useCallback(
-    (options?: {inertial?: boolean; postUri?: string}) => {
+    (options?: {inertial?: boolean; postUri?: string; authorDid?: string}) => {
       const cfg = configRef.current
       if (!cfg.enabled || !cfg.showScrollFeedback) return
+      const authorDid = options?.authorDid
+      if (authorDid && getPenaltyStoreState().sanctuary.has(authorDid)) {
+        return
+      }
       const delta = cfg.weights.penalty.flick
       if (!Number.isFinite(delta) || delta === 0) return
       const action = options?.inertial ? 'fast_skip' : 'flick'
@@ -522,6 +528,13 @@ export function BokehProvider({
         target.threadRootAuthorDid &&
         target.authorDid === target.threadRootAuthorDid
       ) {
+        return false
+      }
+      /*
+       * Sanctuary Keep: never flash Edge HUD, optimistic patch, haptic, or
+       * ledger writes. Display score is already forced to 0 in sumPenalties.
+       */
+      if (getPenaltyStoreState().sanctuary.has(target.authorDid)) {
         return false
       }
       const weight = config.weights.penalty[reason]
