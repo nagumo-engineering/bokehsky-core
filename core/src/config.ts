@@ -56,12 +56,20 @@ export type BokehMotionParams = {
  */
 export type BokehFeedbackStyle = 'float' | 'pulse' | 'haptics' | 'off'
 
+/** Min gap between Edge HUD chips during rapid scroll (0 = no limit). */
+export type BokehFeedbackThrottleMs = 0 | 100 | 250
+
 /** Orthogonal scroll-feedback channels (composable). */
 export type BokehFeedbackPrefs = {
   /** Edge HUD on scroll score commits (default: true). */
   showScrollFeedback: boolean
   /** Haptic on scroll score commits (default: true). */
   enableScrollHaptics: boolean
+  /**
+   * Min gap between Edge HUD chips during rapid scroll commits.
+   * `0` shows every judged event immediately (last-write-wins on the host).
+   */
+  feedbackThrottleMs: BokehFeedbackThrottleMs
 }
 
 export type BokehQuickKeepTrigger =
@@ -128,6 +136,7 @@ export type BokehConfigStored = {
   feedbackStyle?: BokehFeedbackStyle
   showScrollFeedback?: boolean
   enableScrollHaptics?: boolean
+  feedbackThrottleMs?: BokehFeedbackThrottleMs
   showActionToasts?: boolean
   quickKeepTrigger?: BokehQuickKeepTrigger
   penalizeFastScrolling?: boolean
@@ -183,6 +192,7 @@ export const DEFAULT_BOKEH_PRESET: BokehPresetId = 'balanced'
 export const DEFAULT_BOKEH_FEEDBACK: BokehFeedbackPrefs = {
   showScrollFeedback: true,
   enableScrollHaptics: true,
+  feedbackThrottleMs: 100,
 }
 
 export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
@@ -243,6 +253,12 @@ export function isBokehQuickKeepTrigger(
   )
 }
 
+export function isBokehFeedbackThrottleMs(
+  value: unknown,
+): value is BokehFeedbackThrottleMs {
+  return value === 0 || value === 100 || value === 250
+}
+
 /**
  * Map legacy exclusive `feedbackStyle` into orthogonal scroll-feedback prefs.
  * `pulse` is abolished as a visual channel → haptics-only equivalent.
@@ -250,14 +266,27 @@ export function isBokehQuickKeepTrigger(
 export function feedbackPrefsFromLegacyStyle(
   style: BokehFeedbackStyle,
 ): BokehFeedbackPrefs {
+  const throttle = DEFAULT_BOKEH_FEEDBACK.feedbackThrottleMs
   switch (style) {
     case 'float':
-      return {showScrollFeedback: true, enableScrollHaptics: true}
+      return {
+        showScrollFeedback: true,
+        enableScrollHaptics: true,
+        feedbackThrottleMs: throttle,
+      }
     case 'pulse':
     case 'haptics':
-      return {showScrollFeedback: false, enableScrollHaptics: true}
+      return {
+        showScrollFeedback: false,
+        enableScrollHaptics: true,
+        feedbackThrottleMs: throttle,
+      }
     case 'off':
-      return {showScrollFeedback: false, enableScrollHaptics: false}
+      return {
+        showScrollFeedback: false,
+        enableScrollHaptics: false,
+        feedbackThrottleMs: throttle,
+      }
   }
 }
 
@@ -272,9 +301,18 @@ export function legacyFeedbackStyleFromPrefs(
   return 'float'
 }
 
+function resolveFeedbackThrottleMs(
+  stored?: BokehConfigStored | null,
+): BokehFeedbackThrottleMs {
+  return isBokehFeedbackThrottleMs(stored?.feedbackThrottleMs)
+    ? stored.feedbackThrottleMs
+    : DEFAULT_BOKEH_FEEDBACK.feedbackThrottleMs
+}
+
 function resolveFeedbackPrefs(
   stored?: BokehConfigStored | null,
 ): BokehFeedbackPrefs {
+  const feedbackThrottleMs = resolveFeedbackThrottleMs(stored)
   const hasScroll =
     typeof stored?.showScrollFeedback === 'boolean'
   const hasHaptics =
@@ -287,12 +325,16 @@ function resolveFeedbackPrefs(
       enableScrollHaptics: hasHaptics
         ? (stored!.enableScrollHaptics as boolean)
         : DEFAULT_BOKEH_FEEDBACK.enableScrollHaptics,
+      feedbackThrottleMs,
     }
   }
   if (isBokehFeedbackStyle(stored?.feedbackStyle)) {
-    return feedbackPrefsFromLegacyStyle(stored.feedbackStyle)
+    return {
+      ...feedbackPrefsFromLegacyStyle(stored.feedbackStyle),
+      feedbackThrottleMs,
+    }
   }
-  return {...DEFAULT_BOKEH_FEEDBACK}
+  return {...DEFAULT_BOKEH_FEEDBACK, feedbackThrottleMs}
 }
 
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
@@ -397,6 +439,9 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.enableScrollHaptics !== DEFAULT_BOKEH_UI.enableScrollHaptics) {
     stored.enableScrollHaptics = config.enableScrollHaptics
+  }
+  if (config.feedbackThrottleMs !== DEFAULT_BOKEH_UI.feedbackThrottleMs) {
+    stored.feedbackThrottleMs = config.feedbackThrottleMs
   }
   /*
    * Persist a derived legacy style so older builds that only read

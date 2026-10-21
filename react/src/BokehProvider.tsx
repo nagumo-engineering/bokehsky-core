@@ -58,8 +58,8 @@ import {
 } from './uiCopy'
 
 const DECAY_INTERVAL_MS = 30 * 60 * 1000
-/** Min gap between viewport-top Edge HUD chips during rapid scroll commits. */
-const EDGE_TOP_FLOAT_THROTTLE_MS = 100
+/** Fallback when stored config omits feedbackThrottleMs. */
+const DEFAULT_FEEDBACK_THROTTLE_MS = 100
 
 export type BokehFeedbackOptions = {
   /**
@@ -340,12 +340,19 @@ export function BokehProvider({
         if (placement === 'edgeTop' && ledgerConfirmed) {
           const now = Date.now()
           const leavePreview = lastLeaveHudRef.current
+          const throttleMs =
+            configRef.current.feedbackThrottleMs ?? DEFAULT_FEEDBACK_THROTTLE_MS
+          /*
+           * Leave↔commit dedupe uses pendingFlickMs only — keep it independent
+           * of the user throttle so 0ms still suppresses the same-post double flash.
+           */
           const previewWindowMs = Math.max(
-            EDGE_TOP_FLOAT_THROTTLE_MS,
             configRef.current.pendingFlickMs,
+            1,
           )
           const skipDuplicateHud =
-            now - lastEdgeTopFloatAtRef.current < EDGE_TOP_FLOAT_THROTTLE_MS ||
+            (throttleMs > 0 &&
+              now - lastEdgeTopFloatAtRef.current < throttleMs) ||
             (Boolean(_postUri) &&
               leavePreview.postUri === _postUri &&
               now - leavePreview.at <= previewWindowMs)
