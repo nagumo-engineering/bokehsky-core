@@ -13,6 +13,11 @@ export {
   type BokehFeedbackPlacement,
 } from './feedbackEvents'
 export {
+  emitBokehLiveStatus,
+  subscribeBokehLiveStatus,
+  type BokehLiveStatusKind,
+} from './liveStatusEvents'
+export {
   acknowledgeBokehInterest,
   registerBokehInterestHandler,
 } from './interestEvents'

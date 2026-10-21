@@ -43,6 +43,7 @@ import {
 } from '@bokehsky/core'
 
 import {emitBokehFeedback} from './feedbackEvents'
+import {emitBokehLiveStatus} from './liveStatusEvents'
 import {clearAllPostRevealed} from './revealedCache'
 import type {
   BokehConfigApi,
@@ -318,15 +319,6 @@ export function BokehProvider({
       const cfg = configRef.current
       const showHud = cfg.showScrollFeedback
       const playBuzz = cfg.enableScrollHaptics
-      if (!showHud && !playBuzz) {
-        if (typeof __DEV__ !== 'undefined' && __DEV__) {
-          console.log('[bokeh:haptic] flashPenalty skip', {
-            reason: 'scroll_feedback_off',
-          })
-        }
-        return
-      }
-
       const placement = options?.placement ?? 'edgeTop'
       const sign = options?.sign ?? -1
       const kind = options?.kind ?? 'step'
@@ -335,6 +327,19 @@ export function BokehProvider({
       const ledgerConfirmed =
         typeof delta === 'number' && Number.isFinite(delta) && delta !== 0
       const strength: BokehHapticStrength = 'Medium'
+
+      if (ledgerConfirmed) {
+        emitBokehLiveStatus('penalty')
+      }
+
+      if (!showHud && !playBuzz) {
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          console.log('[bokeh:haptic] flashPenalty skip', {
+            reason: 'scroll_feedback_off',
+          })
+        }
+        return
+      }
 
       if (showHud) {
         if (placement === 'edgeTop' && ledgerConfirmed) {
@@ -391,13 +396,19 @@ export function BokehProvider({
   const previewPassThroughFeedback = useCallback(
     (options?: {inertial?: boolean; postUri?: string; authorDid?: string}) => {
       const cfg = configRef.current
-      if (!cfg.enabled || !cfg.showScrollFeedback) return
+      if (!cfg.enabled) return
       const authorDid = options?.authorDid
       if (authorDid && getPenaltyStoreState().sanctuary.has(authorDid)) {
         return
       }
       const delta = cfg.weights.penalty.flick
       if (!Number.isFinite(delta) || delta === 0) return
+      /*
+       * Live-dot sense pulse is independent of the score chip — fire even when
+       * showScrollFeedback is off so the indicator can run alone.
+       */
+      emitBokehLiveStatus('sense')
+      if (!cfg.showScrollFeedback) return
       const action = options?.inertial ? 'fast_skip' : 'flick'
       const now = Date.now()
       lastLeaveHudRef.current = {postUri: options?.postUri, at: now}

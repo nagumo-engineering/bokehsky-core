@@ -70,6 +70,11 @@ export type BokehFeedbackPrefs = {
    * `0` shows every judged event immediately (last-write-wins on the host).
    */
   feedbackThrottleMs: BokehFeedbackThrottleMs
+  /**
+   * Tiny chrome live-dot while the motion sensor is active (default: false).
+   * Independent of `showScrollFeedback`.
+   */
+  showLiveStatusIndicator: boolean
 }
 
 export type BokehQuickKeepTrigger =
@@ -137,6 +142,7 @@ export type BokehConfigStored = {
   showScrollFeedback?: boolean
   enableScrollHaptics?: boolean
   feedbackThrottleMs?: BokehFeedbackThrottleMs
+  showLiveStatusIndicator?: boolean
   showActionToasts?: boolean
   quickKeepTrigger?: BokehQuickKeepTrigger
   penalizeFastScrolling?: boolean
@@ -193,6 +199,7 @@ export const DEFAULT_BOKEH_FEEDBACK: BokehFeedbackPrefs = {
   showScrollFeedback: true,
   enableScrollHaptics: true,
   feedbackThrottleMs: 100,
+  showLiveStatusIndicator: false,
 }
 
 export const DEFAULT_BOKEH_UI: BokehUiPrefs = {
@@ -267,12 +274,14 @@ export function feedbackPrefsFromLegacyStyle(
   style: BokehFeedbackStyle,
 ): BokehFeedbackPrefs {
   const throttle = DEFAULT_BOKEH_FEEDBACK.feedbackThrottleMs
+  const live = DEFAULT_BOKEH_FEEDBACK.showLiveStatusIndicator
   switch (style) {
     case 'float':
       return {
         showScrollFeedback: true,
         enableScrollHaptics: true,
         feedbackThrottleMs: throttle,
+        showLiveStatusIndicator: live,
       }
     case 'pulse':
     case 'haptics':
@@ -280,12 +289,14 @@ export function feedbackPrefsFromLegacyStyle(
         showScrollFeedback: false,
         enableScrollHaptics: true,
         feedbackThrottleMs: throttle,
+        showLiveStatusIndicator: live,
       }
     case 'off':
       return {
         showScrollFeedback: false,
         enableScrollHaptics: false,
         feedbackThrottleMs: throttle,
+        showLiveStatusIndicator: live,
       }
   }
 }
@@ -309,10 +320,19 @@ function resolveFeedbackThrottleMs(
     : DEFAULT_BOKEH_FEEDBACK.feedbackThrottleMs
 }
 
+function resolveLiveStatusIndicator(
+  stored?: BokehConfigStored | null,
+): boolean {
+  return typeof stored?.showLiveStatusIndicator === 'boolean'
+    ? stored.showLiveStatusIndicator
+    : DEFAULT_BOKEH_FEEDBACK.showLiveStatusIndicator
+}
+
 function resolveFeedbackPrefs(
   stored?: BokehConfigStored | null,
 ): BokehFeedbackPrefs {
   const feedbackThrottleMs = resolveFeedbackThrottleMs(stored)
+  const showLiveStatusIndicator = resolveLiveStatusIndicator(stored)
   const hasScroll =
     typeof stored?.showScrollFeedback === 'boolean'
   const hasHaptics =
@@ -326,15 +346,17 @@ function resolveFeedbackPrefs(
         ? (stored!.enableScrollHaptics as boolean)
         : DEFAULT_BOKEH_FEEDBACK.enableScrollHaptics,
       feedbackThrottleMs,
+      showLiveStatusIndicator,
     }
   }
   if (isBokehFeedbackStyle(stored?.feedbackStyle)) {
     return {
       ...feedbackPrefsFromLegacyStyle(stored.feedbackStyle),
       feedbackThrottleMs,
+      showLiveStatusIndicator,
     }
   }
-  return {...DEFAULT_BOKEH_FEEDBACK, feedbackThrottleMs}
+  return {...DEFAULT_BOKEH_FEEDBACK, feedbackThrottleMs, showLiveStatusIndicator}
 }
 
 function resolveUiPrefs(stored?: BokehConfigStored | null): BokehUiPrefs {
@@ -442,6 +464,11 @@ export function toStoredBokehConfig(config: BokehConfig): BokehConfigStored {
   }
   if (config.feedbackThrottleMs !== DEFAULT_BOKEH_UI.feedbackThrottleMs) {
     stored.feedbackThrottleMs = config.feedbackThrottleMs
+  }
+  if (
+    config.showLiveStatusIndicator !== DEFAULT_BOKEH_UI.showLiveStatusIndicator
+  ) {
+    stored.showLiveStatusIndicator = config.showLiveStatusIndicator
   }
   /*
    * Persist a derived legacy style so older builds that only read

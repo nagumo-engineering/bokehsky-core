@@ -28,6 +28,9 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.feedbackThrottleMs).toBe(
       DEFAULT_BOKEH_UI.feedbackThrottleMs,
     )
+    expect(config.showLiveStatusIndicator).toBe(
+      DEFAULT_BOKEH_UI.showLiveStatusIndicator,
+    )
     expect(config.showActionToasts).toBe(DEFAULT_BOKEH_UI.showActionToasts)
     expect(config.quickKeepTrigger).toBe(DEFAULT_BOKEH_UI.quickKeepTrigger)
     expect(config.penalizeFastScrolling).toBe(false)
@@ -55,6 +58,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.showScrollFeedback).toBe(true)
     expect(config.enableScrollHaptics).toBe(true)
     expect(config.feedbackThrottleMs).toBe(100)
+    expect(config.showLiveStatusIndicator).toBe(false)
     expect(config.showActionToasts).toBe(true)
     expect(config.quickKeepTrigger).toBe('badge_longpress')
     expect(config.penalizeFastScrolling).toBe(false)
@@ -78,6 +82,7 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(config.showScrollFeedback).toBe(false)
     expect(config.enableScrollHaptics).toBe(true)
     expect(config.feedbackThrottleMs).toBe(100)
+    expect(config.showLiveStatusIndicator).toBe(false)
     expect(config.showActionToasts).toBe(false)
     expect(config.quickKeepTrigger).toBe('action_button')
     expect(config.penalizeFastScrolling).toBe(true)
@@ -92,10 +97,12 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
       showScrollFeedback: true,
       enableScrollHaptics: false,
       feedbackThrottleMs: 0,
+      showLiveStatusIndicator: true,
     })
     expect(config.showScrollFeedback).toBe(true)
     expect(config.enableScrollHaptics).toBe(false)
     expect(config.feedbackThrottleMs).toBe(0)
+    expect(config.showLiveStatusIndicator).toBe(true)
   })
 
   it('round-trips non-default feedbackThrottleMs through storage', () => {
@@ -109,11 +116,23 @@ describe('resolveBokehConfig UI prefs (storage upgrade)', () => {
     expect(resolveBokehConfig(stored).feedbackThrottleMs).toBe(250)
   })
 
+  it('round-trips showLiveStatusIndicator through storage', () => {
+    const stored = toStoredBokehConfig(
+      resolveBokehConfig({
+        preset: 'balanced',
+        showLiveStatusIndicator: true,
+      }),
+    )
+    expect(stored.showLiveStatusIndicator).toBe(true)
+    expect(resolveBokehConfig(stored).showLiveStatusIndicator).toBe(true)
+  })
+
   it('maps abolished pulse style to haptics-only', () => {
     expect(feedbackPrefsFromLegacyStyle('pulse')).toEqual({
       showScrollFeedback: false,
       enableScrollHaptics: true,
       feedbackThrottleMs: 100,
+      showLiveStatusIndicator: false,
     })
     expect(feedbackPrefsFromLegacyStyle('float')).toEqual(
       DEFAULT_BOKEH_FEEDBACK,
