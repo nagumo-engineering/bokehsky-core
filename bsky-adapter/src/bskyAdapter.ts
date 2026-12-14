@@ -1,3 +1,12 @@
+/**
+ * Original BokehSky adapter. Maps Bluesky-shaped post objects into engine
+ * targets using public AT Protocol lexicon type names. No Bluesky Social App
+ * source is vendored in this file.
+ *
+ * SPDX-License-Identifier: MIT
+ * Copyright (c) 2025-2026 BokehSky contributors
+ */
+
 import {
   itemToSignalTarget,
   type BokehItemTarget,

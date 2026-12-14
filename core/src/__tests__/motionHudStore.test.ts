@@ -13,7 +13,7 @@ import {
   setMotionHud,
   subscribeMotionHud,
 } from '@bokehsky/core'
-import {useIsDeepReadPending} from '#/lib/bokeh/motionHudStore'
+import {useIsDeepReadPending} from '@bokehsky/react/hooks'
 
 describe('motionHudStore', () => {
   beforeEach(() => {

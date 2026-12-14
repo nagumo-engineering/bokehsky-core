@@ -13,4 +13,5 @@ DI-friendly React bindings for the Bokeh focus engine.
 
 Portable `BokehPostShell` (StyleSheet, no ALF/Lingui).
 
-The Bluesky host app keeps ALF-themed shells under `official-social-app/src/lib/bokeh/` and wires DI via `hostServices.ts`.
+A production host may keep its own themed shells and inject session, storage,
+haptics, and graph sync through `BokehProvider`.

@@ -21,7 +21,7 @@ import {
 import {
   useIsPinnedUri,
   useTargetPenaltyScore,
-} from '#/lib/bokeh/penaltyStore'
+} from '@bokehsky/react/hooks'
 
 const AUTHOR_A = 'did:plc:author-a'
 const AUTHOR_B = 'did:plc:author-b'

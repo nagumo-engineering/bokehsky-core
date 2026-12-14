@@ -10,11 +10,11 @@ import {act, renderHook} from '@testing-library/react-native'
 
 import {DEFAULT_BOKEH_CONFIG, type SignalTarget} from '@bokehsky/core'
 
+import {acknowledgeBokehInterest} from '@bokehsky/react/interestEvents'
 import {
-  acknowledgeBokehInterest,
   useMotionSensor,
   type MotionSensorApi,
-} from '@bokehsky/react'
+} from '@bokehsky/react/useMotionSensor'
 
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: jest.fn(),

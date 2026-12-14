@@ -5,5 +5,6 @@ gate, and in-memory stores (`penaltyStore`, `motionHudStore`).
 
 No React Native, React DOM, or Bluesky lexicon types.
 
-Host wiring (AsyncStorage `db`, `useMotionSensor`, Bluesky adapter) lives in
-`official-social-app/src/lib/bokeh` and re-exports these APIs for Step 1.
+Host applications inject a key-value store with `configureBokehKvStore()` and
+map their own post records into `SignalTarget`. A Bluesky-shaped mapper lives
+in `@bokehsky/bsky-adapter`.

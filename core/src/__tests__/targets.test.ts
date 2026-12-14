@@ -16,12 +16,34 @@ import {
 import {
   __resetBokehStoreForTests,
   addPenalty,
+  configureBokehKvStore,
   getDatabase,
   getEntityPenalties,
   PENALTY_WEIGHT,
-} from '#/lib/bokeh/db'
-import {getPostTarget, toBokehTarget} from '#/lib/bokeh/adapters/bskyAdapter'
-import {app} from '#/lexicons'
+  type BokehKvStore,
+} from '@bokehsky/core'
+import {
+  getPostTarget,
+  toBokehTarget,
+  type BskyPostViewLike,
+} from '@bokehsky/bsky-adapter'
+
+function createMemoryKvStore(): BokehKvStore {
+  const map = new Map<string, string>()
+  return {
+    async getItem(key) {
+      return map.has(key) ? map.get(key)! : null
+    },
+    async setItem(key, value) {
+      map.set(key, value)
+    },
+    async removeItem(key) {
+      map.delete(key)
+    },
+  }
+}
+
+configureBokehKvStore(createMemoryKvStore())
 
 /**
  * Mirrors BokehProvider.applyNegative target shaping for thread replies:
@@ -142,7 +164,7 @@ describe('getPostTarget / sumPenalties edge cases', () => {
       uri: undefined,
       author: {},
       record: {$type: 'app.bsky.feed.post', text: 'hi', createdAt: ''},
-    } as unknown as app.bsky.feed.defs.PostView
+    } as BskyPostViewLike
 
     const target = getPostTarget(post, {by: {}} as unknown)
     expect(target.authorDid).toBe('')
@@ -194,7 +216,7 @@ describe('getPostTarget / sumPenalties edge cases', () => {
       cid: 'bafy',
       author: {did: 'did:plc:me'},
       record: {$type: 'app.bsky.feed.post', text: 'hi', createdAt: ''},
-    } as unknown as app.bsky.feed.defs.PostView
+    } as BskyPostViewLike
     const item = toBokehTarget(post, undefined, {viewerDid: 'did:plc:me'})
     expect(item.isAuthor).toBe(true)
     expect(itemToSignalTarget(item).postUri).toBe(post.uri)

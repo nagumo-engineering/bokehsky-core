@@ -1,7 +1,7 @@
 {
   "name": "@bokehsky/core",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "description": "Bokeh focus engine — pure config, penalty math, and in-memory stores",
   "license": "MIT",
   "main": "./src/index.ts",
@@ -16,7 +16,7 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "cd ../../official-social-app && pnpm test:bokeh"
+    "test": "cd .. && pnpm test"
   },
   "devDependencies": {
     "typescript": "~5.9.3"

@@ -1,7 +1,7 @@
 {
   "name": "@bokehsky/bsky-adapter",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "description": "Bluesky PostView ↔ BokehItemTarget adapter",
   "license": "MIT",
   "main": "./src/index.ts",

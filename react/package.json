@@ -1,7 +1,7 @@
 {
   "name": "@bokehsky/react",
   "version": "0.1.0",
-  "private": true,
+  "private": false,
   "description": "Bokeh React bindings — DI Provider, hooks, and portable UI shells",
   "license": "MIT",
   "main": "./src/index.ts",
